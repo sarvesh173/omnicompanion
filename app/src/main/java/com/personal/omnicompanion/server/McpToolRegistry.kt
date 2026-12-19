@@ -1,5 +1,6 @@
 package com.personal.omnicompanion.server
 
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -457,6 +458,43 @@ object McpToolRegistry {
                 """{"type":"object","properties":{"prompt":{"type":"string","description":"Prompt text to answer on-device"}},"required":["prompt"],"additionalProperties":false}"""
             ),
             tool(
+                "needle_info", "Needle info",
+                "Report inbuilt Needle3 model assets: presence, verified sizes/hashes, total bytes, engine source.",
+                EMPTY_SCHEMA, readOnly = true
+            ),
+            tool(
+                "needle_ensure", "Needle ensure",
+                "Extract inbuilt Needle3 assets to internal storage and verify sizes/hashes (idempotent).",
+                EMPTY_SCHEMA
+            ),
+            tool(
+                "ui_nodes_dump", "UI nodes dump",
+                "Dump the accessibility node tree (text/desc/id/class/clickable/bounds) for grounded taps.",
+                EMPTY_SCHEMA, readOnly = true
+            ),
+            tool(
+                "ui_observe_verified", "UI observe (verified)",
+                "Observe the current screen via accessibility: epoch, stability and band-filtered visible texts (optionally q-filtered, char-capped). Locked keyguard is refused, never PIN-entered.",
+                """{"type":"object","properties":{"timeout_ms":{"type":"integer","minimum":500,"maximum":15000,"default":4000,"description":"Stability poll budget"},"q":{"type":"string","default":"","description":"Case-insensitive substring filter on visible texts"},"screenshot_fallback":{"type":"boolean","default":false,"description":"On null accessibility root, return a screenshot image block instead of an error"}},"required":[],"additionalProperties":false}""",
+                readOnly = true
+            ),
+            tool(
+                "tap_verified", "Tap (verified)",
+                "Tap x/y or a fresh q-resolved target, then poll until the screen verifiably changes (expect_text/expect_package). Refuses destructive taps without confirm, keyguard-locked devices, rotated displays and same-screen tap loops.",
+                """{"type":"object","properties":{"x":{"type":"integer","minimum":0,"description":"Tap x in pixels (or q)"},"y":{"type":"integer","minimum":0,"description":"Tap y in pixels (or q)"},"q":{"type":"string","default":"","description":"Fresh-dump substring (text/desc/id, case-insensitive) resolved to a center tap"},"clickable_only":{"type":"boolean","default":false,"description":"q must match a clickable node"},"expect_text":{"type":"string","default":"","description":"Visible text that must appear after the tap"},"expect_package":{"type":"string","default":"","description":"Foreground package that must match after the tap"},"timeout_ms":{"type":"integer","minimum":500,"maximum":15000,"default":4000,"description":"Verification poll budget"},"destructive":{"type":"boolean","default":false,"description":"Mark destructive: keyguard gate + confirm required"},"confirm":{"type":"boolean","default":false,"description":"Required when destructive=true"}},"required":[],"additionalProperties":false}""",
+                destructive = true
+            ),
+            tool(
+                "type_verified", "Type (verified)",
+                "Replace the focused editable field's text via accessibility and read it back for verification.",
+                """{"type":"object","properties":{"text":{"type":"string","description":"Replacement text for the focused editable field"},"expect_text":{"type":"string","description":"Expected read-back text; defaults to text"}},"required":["text"],"additionalProperties":false}"""
+            ),
+            tool(
+                "scroll_until_verified", "Scroll until (verified)",
+                "Scroll in a direction until until_text appears, the view stops changing twice (end), or max_scrolls is reached.",
+                """{"type":"object","properties":{"direction":{"type":"string","enum":["down","up","left","right"],"description":"Scroll direction"},"until_text":{"type":"string","default":"","description":"Stop when this visible text appears (case-insensitive)"},"max_scrolls":{"type":"integer","minimum":0,"maximum":60,"default":20,"description":"Scroll budget"},"collect":{"type":"boolean","default":false,"description":"Collect deduped texts from every screen visited"}},"required":["direction"],"additionalProperties":false}"""
+            ),
+            tool(
                 "logs_recent", "Logs recent",
                 "Report recent app events and the last crash.",
                 """{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":200,"default":50,"description":"Max events returned"}},"required":[],"additionalProperties":false}""",
@@ -712,6 +750,13 @@ object McpToolRegistry {
         "gateway_status" -> implGatewayStatus()
         "local_llm_status" -> implLocalLlmStatus()
         "local_llm_prompt" -> implLocalLlmPrompt(args)
+        "needle_info" -> implNeedleInfo(context)
+        "needle_ensure" -> implNeedleEnsure(context)
+        "ui_nodes_dump" -> implUiNodesDump(context)
+        "ui_observe_verified" -> implUiObserveVerified(context, args)
+        "tap_verified" -> implTapVerified(context, args)
+        "type_verified" -> implTypeVerified(context, args)
+        "scroll_until_verified" -> implScrollUntilVerified(context, args)
         "logs_recent" -> implLogsRecent(args)
         "bridge_info" -> implBridgeInfo(context)
         // v6.5.0 §15/§16 — alarm, DND, notify, automation jobs, screen time
@@ -2288,6 +2333,314 @@ object McpToolRegistry {
         } catch (t: Throwable) {
             errorResult("inference failed: ${t.message}")
         }
+    }
+
+    private fun implNeedleInfo(context: Context): McpToolResult {
+        return try {
+            val info = LocalEdgeLlmBridge.needle3InfoJson()
+            info.put("engine_state", LocalEdgeLlmBridge.cachedState.name)
+            textResult(info.toString())
+        } catch (t: Throwable) {
+            errorResult("needle_info failed: ${t.message}")
+        }
+    }
+
+    private fun implNeedleEnsure(context: Context): McpToolResult {
+        return try {
+            val r = LocalEdgeLlmBridge.ensureNeedle3Extracted()
+            if (r.has("error")) errorResult(r.optString("error"))
+            else textResult(r.toString())
+        } catch (t: Throwable) {
+            errorResult("needle_ensure failed: ${t.message}")
+        }
+    }
+
+    private fun implUiNodesDump(context: Context): McpToolResult {
+        val dump = AutomationAccessibilityService.instance?.dumpRoot()
+            ?: return errorResult("automation accessibility service not connected")
+        return textResult(dump.toString())
+    }
+
+    // ------------------------------------------------------------------
+    // Verified phone-harness tools (observe / tap / type / scroll-until)
+    // ------------------------------------------------------------------
+
+    private val tapLoopGuard = ArrayDeque<String>()
+    private val tapLoopLock = Any()
+
+    private fun isKeyguardLocked(context: Context): Boolean = try {
+        context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun sawOf(a11y: AutomationAccessibilityService?): List<String> = try {
+        a11y?.flatTexts()?.second?.take(30) ?: emptyList()
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    /** Every verified-tool refusal carries the currently visible texts (<=30). */
+    private fun verifiedError(message: String, a11y: AutomationAccessibilityService?): McpToolResult =
+        errorResult("$message saw=${JSONArray(sawOf(a11y))}")
+
+    /** Cap a text list at 200 entries / ~8000 JSON chars; second = truncated. */
+    private fun capTexts(texts: List<String>): Pair<JSONArray, Boolean> {
+        val arr = JSONArray()
+        var truncated = texts.size > 200
+        for (t in texts.take(200)) {
+            if (arr.length() > 0 && arr.toString().length + t.length + 3 > 8000) {
+                truncated = true
+                break
+            }
+            arr.put(t)
+        }
+        return arr to truncated
+    }
+
+    private fun implUiObserveVerified(context: Context, args: JSONObject): McpToolResult {
+        val a11y = AutomationAccessibilityService.instance
+            ?: return errorResult("automation accessibility service not connected saw=[]")
+        if (isKeyguardLocked(context)) {
+            return verifiedError(
+                "device locked (keyguard) — unlock the device; PIN entry is never attempted", a11y
+            )
+        }
+        val timeoutMs = args.optInt("timeout_ms", 4000).coerceIn(500, 15_000).toLong()
+        val q = args.optString("q", "").trim()
+        val probe = try { a11y.dumpRoot() } catch (_: Throwable) { null }
+        if (probe == null) {
+            if (args.optBoolean("screenshot_fallback", false)) {
+                val shot = ScreenshotManager.captureBlocking("png")
+                    ?: return verifiedError("screenshot fallback failed — no capture path", a11y)
+                val epochFb = try { a11y.flatTexts().first } catch (_: Throwable) { 0L }
+                val head = JSONObject()
+                    .put("epoch", epochFb)
+                    .put("stable", false)
+                    .put("fallback", "screenshot")
+                val content = JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", head.toString()))
+                    .put(
+                        JSONObject().put("type", "image")
+                            .put("data", Base64.encodeToString(shot.bytes, Base64.NO_WRAP))
+                            .put("mimeType", shot.mime)
+                    )
+                return McpToolResult(content, false)
+            }
+            return verifiedError("no accessibility root (dumpRoot null)", a11y)
+        }
+        val (epoch, texts, stable) = a11y.observeStable(timeoutMs)
+        val filtered = if (q.isEmpty()) texts else texts.filter { it.contains(q, ignoreCase = true) }
+        val (arr, truncated) = capTexts(filtered)
+        val out = JSONObject().put("epoch", epoch).put("stable", stable)
+        val pkg = try { JSONObject(probe.toString()).optString("package", "") } catch (_: Throwable) { "" }
+        if (pkg.isNotEmpty()) out.put("package", pkg)
+        out.put("truncated", truncated).put("texts", arr)
+        return textResult(out.toString())
+    }
+
+    /** Fresh-dump substring search (text/desc/id, case-insensitive) -> node center. */
+    private fun findInDump(node: JSONObject, q: String, clickableOnly: Boolean): Pair<Int, Int>? {
+        if (!clickableOnly || node.optBoolean("clickable", false)) {
+            val hit = listOf(node.optString("text"), node.optString("desc"), node.optString("id"))
+                .any { it.contains(q, ignoreCase = true) }
+            if (hit) {
+                val p = node.optString("bounds").split(",").mapNotNull { it.trim().toIntOrNull() }
+                if (p.size == 4) return ((p[0] + p[2]) / 2) to ((p[1] + p[3]) / 2)
+            }
+        }
+        node.optJSONArray("children")?.let { kids ->
+            for (i in 0 until kids.length()) {
+                kids.optJSONObject(i)?.let { child ->
+                    findInDump(child, q, clickableOnly)?.let { return it }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun implTapVerified(context: Context, args: JSONObject): McpToolResult {
+        val a11y = AutomationAccessibilityService.instance
+            ?: return errorResult("automation accessibility service not connected saw=[]")
+        if (args.optBoolean("destructive", false)) {
+            if (isKeyguardLocked(context)) {
+                return verifiedError(
+                    "device locked (keyguard) — unlock the device; PIN entry is never attempted", a11y
+                )
+            }
+            if (!args.optBoolean("confirm", false)) {
+                return verifiedError("destructive tap refused: pass confirm:true to proceed", a11y)
+            }
+        }
+        val metrics0 = a11y.resources.displayMetrics
+        val w0 = metrics0.widthPixels
+        val h0 = metrics0.heightPixels
+        val q = args.optString("q", "").trim()
+        var tx = args.optInt("x", -1)
+        var ty = args.optInt("y", -1)
+        if (q.isNotEmpty()) {
+            val dump = try { a11y.dumpRoot() } catch (_: Throwable) { null }
+                ?: return verifiedError("no accessibility root (dumpRoot null) — cannot resolve q='$q'", a11y)
+            val parsed = try { JSONObject(dump.toString()) } catch (_: Throwable) { null }
+                ?: return verifiedError("dumpRoot unparseable — cannot resolve q='$q'", a11y)
+            val tree = parsed.optJSONObject("node") ?: parsed
+            val hit = findInDump(tree, q, args.optBoolean("clickable_only", false))
+                ?: return verifiedError("q='$q' not found in current dump", a11y)
+            tx = hit.first
+            ty = hit.second
+        }
+        if (tx < 0 || ty < 0) return verifiedError("missing target: provide x/y or q", a11y)
+        val metricsNow = a11y.resources.displayMetrics
+        if (metricsNow.widthPixels != w0 || metricsNow.heightPixels != h0) {
+            return verifiedError(
+                "display rotated (${w0}x$h0 -> ${metricsNow.widthPixels}x${metricsNow.heightPixels}) — tap aborted",
+                a11y
+            )
+        }
+        val (preEpoch, preTexts) = try { a11y.flatTexts() } catch (_: Throwable) { 0L to emptyList() }
+        val loopKey = "tap:$tx,$ty:$q:${preTexts.hashCode()}"
+        synchronized(tapLoopLock) {
+            if (tapLoopGuard.count { it == loopKey } >= 3) {
+                return errorResult(
+                    "loop detected: same tap on unchanged screen 3x — refusing blind retry saw=${JSONArray(sawOf(a11y))}"
+                )
+            }
+            tapLoopGuard.addLast(loopKey)
+            while (tapLoopGuard.size > 8) tapLoopGuard.removeFirst()
+        }
+        val dispatched = a11y.tap(tx.toFloat(), ty.toFloat())
+        val expectText = args.optString("expect_text", "").trim()
+        val expectPkg = args.optString("expect_package", "").trim()
+        val hasExpect = expectText.isNotEmpty() || expectPkg.isNotEmpty()
+        val timeoutMs = args.optInt("timeout_ms", 4000).coerceIn(500, 15_000).toLong()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        val preSet = preTexts.toSet()
+        var verified = false
+        var changed = false
+        var lastEpoch = preEpoch
+        var lastTexts = preTexts
+        if (dispatched) {
+            var polls = 0
+            while (System.currentTimeMillis() < deadline) {
+                val (epoch, texts, stable) = a11y.observeStable(600)
+                polls++
+                lastEpoch = epoch
+                lastTexts = texts
+                changed = texts.toSet() != preSet
+                val met = if (hasExpect) {
+                    var ok = true
+                    if (expectText.isNotEmpty()) {
+                        ok = ok && texts.any { it.contains(expectText, ignoreCase = true) }
+                    }
+                    if (expectPkg.isNotEmpty()) {
+                        val nowPkg = try {
+                            JSONObject(a11y.dumpRoot()?.toString() ?: "").optString("package", "")
+                        } catch (_: Throwable) {
+                            ""
+                        }
+                        ok = ok && nowPkg == expectPkg
+                    }
+                    ok
+                } else {
+                    changed
+                }
+                if (met) {
+                    verified = true
+                    break
+                }
+                if (stable && !changed && polls >= 2) break
+            }
+        }
+        val out = JSONObject()
+            .put("dispatched", dispatched)
+            .put("verified", verified)
+            .put("changed", changed)
+            .put("epoch", lastEpoch)
+            .put("state", if (verified) "ok" else "unknown")
+            .put("x", tx)
+            .put("y", ty)
+        if (!verified) out.put("doNotRetryBlindly", true)
+        out.put("saw", JSONArray(lastTexts.take(30)))
+        return textResult(out.toString())
+    }
+
+    private fun implTypeVerified(context: Context, args: JSONObject): McpToolResult {
+        val a11y = AutomationAccessibilityService.instance
+            ?: return errorResult("automation accessibility service not connected saw=[]")
+        if (!args.has("text")) return verifiedError("missing required argument 'text'", a11y)
+        val text = args.optString("text")
+        val expect = args.optString("expect_text", text)
+        val dispatched = try { a11y.inputText(text) } catch (_: Throwable) { false }
+        val actual = try { a11y.focusedText() } catch (_: Throwable) { null }
+        val verified = actual != null && (actual == expect || (expect.isNotEmpty() && actual.contains(expect)))
+        val out = JSONObject()
+            .put("dispatched", dispatched)
+            .put("verified", verified)
+            .put("actual", actual ?: JSONObject.NULL)
+        if (!verified) out.put("saw", JSONArray(sawOf(a11y)))
+        return textResult(out.toString())
+    }
+
+    private fun implScrollUntilVerified(context: Context, args: JSONObject): McpToolResult {
+        val a11y = AutomationAccessibilityService.instance
+            ?: return errorResult("automation accessibility service not connected saw=[]")
+        val direction = args.optString("direction", "").trim().lowercase(Locale.US)
+        if (direction.isEmpty()) {
+            return verifiedError("missing required argument 'direction'", a11y)
+        }
+        if (direction !in setOf("up", "down", "left", "right")) {
+            return verifiedError("invalid direction '$direction'", a11y)
+        }
+        val until = args.optString("until_text", "").trim()
+        val maxScrolls = args.optInt("max_scrolls", 20).coerceIn(0, 60)
+        val collect = args.optBoolean("collect", false)
+        fun hit(ts: List<String>): Boolean =
+            until.isNotEmpty() && ts.any { it.contains(until, ignoreCase = true) }
+        val collected = LinkedHashSet<String>()
+        var texts = a11y.observeStable().second
+        if (collect) collected.addAll(texts)
+        var stop = "max-scrolls"
+        var stale = 0
+        var scrolls = 0
+        if (hit(texts)) stop = "found"
+        while (stop == "max-scrolls" && scrolls < maxScrolls) {
+            when (direction) {
+                "up", "down" -> a11y.scroll(direction)
+                "left" -> {
+                    val m = a11y.resources.displayMetrics
+                    val cy = m.heightPixels / 2f
+                    a11y.swipe(m.widthPixels * 0.80f, cy, m.widthPixels * 0.20f, cy, 350L)
+                }
+                else -> {
+                    val m = a11y.resources.displayMetrics
+                    val cy = m.heightPixels / 2f
+                    a11y.swipe(m.widthPixels * 0.20f, cy, m.widthPixels * 0.80f, cy, 350L)
+                }
+            }
+            scrolls++
+            val next = a11y.observeStable(2500).second
+            if (collect) collected.addAll(next)
+            if (hit(next)) {
+                stop = "found"
+                texts = next
+                break
+            }
+            if (next.toSet() == texts.toSet()) stale++ else stale = 0
+            texts = next
+            if (stale >= 2) {
+                stop = "end"
+                break
+            }
+        }
+        val (arr, truncated) = capTexts(if (collect) collected.toList() else texts)
+        return textResult(
+            JSONObject()
+                .put("stop", stop)
+                .put("scrolls", scrolls)
+                .put("truncated", truncated)
+                .put("texts", arr)
+                .toString()
+        )
     }
 
     private fun implLogsRecent(args: JSONObject): McpToolResult {

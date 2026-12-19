@@ -936,7 +936,9 @@ class MainActivity : ComponentActivity() {
                     e.failureReason?.let { reason -> append(" · ").append(reason) }
                 }
             },
-            lastShellOutput = lastShellOutput
+            lastShellOutput = lastShellOutput,
+            needle3Present = LocalEdgeLlmBridge.needle3Present(),
+            needle3Version = if (LocalEdgeLlmBridge.needle3Present()) "needle3" else null
         )
     } catch (t: Throwable) {
         AppLogEngine.error("SYS", "computeAdvancedState failed: ${t.javaClass.simpleName}: ${t.message}")
@@ -949,7 +951,9 @@ class MainActivity : ComponentActivity() {
             transportUrl = null,
             termuxReady = false,
             shizukuAlive = false,
-            lastShellOutput = lastShellOutput
+            lastShellOutput = lastShellOutput,
+            needle3Present = false,
+            needle3Version = null
         )
     }
 

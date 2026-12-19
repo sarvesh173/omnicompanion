@@ -59,7 +59,9 @@ data class AdvancedUiState(
     val termuxReady: Boolean,
     val shizukuAlive: Boolean,
     val gatewaySummary: String? = null,
-    val lastShellOutput: String? = null
+    val lastShellOutput: String? = null,
+    val needle3Present: Boolean = false,
+    val needle3Version: String? = null
 )
 
 data class AdvancedActions(
@@ -141,10 +143,11 @@ private fun LocalEdgeLlmCard(state: AdvancedUiState, actions: AdvancedActions) {
             modifier = Modifier.padding(M3Expressive.CardInnerPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SectionHeader(title = "Local LLM", subtitle = "Termux-hosted edge inference")
+            SectionHeader(title = "Local LLM", subtitle = "Needle3 inbuilt + Termux edge inference")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatPill(label = "State", value = state.llmState)
                 StatPill(label = "Endpoint", value = state.llmEndpoint ?: "—")
+                StatPill(label = "Needle3", value = if (state.needle3Present) (state.needle3Version ?: "inbuilt") else "—")
             }
             state.lastLlmReply?.let { reply ->
                 Text(

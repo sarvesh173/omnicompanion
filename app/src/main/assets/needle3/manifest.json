@@ -1,0 +1,28 @@
+{
+  "version": "needle3",
+  "model": "Cactus-Compute/needle3",
+  "engine_version": "3.1.0",
+  "runtime": "cactus 4.2.2 android-arm64",
+  "files": [
+    {
+      "name": "needle3.cact",
+      "size_bytes": 35335380,
+      "sha256": "c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38"
+    },
+    {
+      "name": "tokenizer/tokenizer.model",
+      "size_bytes": 126520,
+      "sha256": "97dfd5666620b19875deba9e55953d312364e7763bd08bee428b94f1b9491b25"
+    },
+    {
+      "name": "tokenizer/tokenizer.vocab",
+      "size_bytes": 106870,
+      "sha256": "7c87aa0da9f19b5d5a97824ec94555d6e73766f2a60e51e7ebe0b7c61ded3b33"
+    },
+    {
+      "name": "config.json",
+      "size_bytes": 1273,
+      "sha256": "d65e8e076d42b26ed473313e4890dfd8397274a238fd6c1715fff539b464c04e"
+    }
+  ]
+}

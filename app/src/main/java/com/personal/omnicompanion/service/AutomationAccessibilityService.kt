@@ -65,6 +65,10 @@ class AutomationAccessibilityService : AccessibilityService() {
         // no-op
     }
 
+    /** Bumped whenever a dispatched gesture/key/text mutation may change the UI. */
+    @Volatile
+    private var mutationEpoch: Long = 0L
+
     /** Dispatch a single tap. Returns true if the gesture was dispatched. */
     fun tap(x: Float, y: Float): Boolean = try {
         val path = Path().apply {
@@ -76,6 +80,7 @@ class AutomationAccessibilityService : AccessibilityService() {
             GestureDescription.Builder().addStroke(stroke).build(), null, null
         )
         LogBus.log("tap($x, $y) dispatched=$dispatched")
+        if (dispatched) mutationEpoch++
         dispatched
     } catch (t: Throwable) {
         LogBus.log("tap failed: ${t.message}")
@@ -93,6 +98,7 @@ class AutomationAccessibilityService : AccessibilityService() {
             GestureDescription.Builder().addStroke(stroke).build(), null, null
         )
         LogBus.log("longPress($x, $y, ${durationMs}ms) dispatched=$dispatched")
+        if (dispatched) mutationEpoch++
         dispatched
     } catch (t: Throwable) {
         LogBus.log("longPress failed: ${t.message}")
@@ -167,6 +173,7 @@ class AutomationAccessibilityService : AccessibilityService() {
             GestureDescription.Builder().addStroke(stroke).build(), null, null
         )
         LogBus.log("swipe($x1,$y1 -> $x2,$y2, ${duration}ms) dispatched=$dispatched")
+        if (dispatched) mutationEpoch++
         dispatched
     } catch (t: Throwable) {
         LogBus.log("swipe failed: ${t.message}")
@@ -189,6 +196,7 @@ class AutomationAccessibilityService : AccessibilityService() {
             false
         } else {
             val ok = performGlobalAction(action)
+            if (ok) mutationEpoch++
             LogBus.log("pressKey($key) ok=$ok")
             ok
         }
@@ -217,6 +225,7 @@ class AutomationAccessibilityService : AccessibilityService() {
         }
         return try {
             val ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+            if (ok) mutationEpoch++
             LogBus.log("inputText(${text.length} chars) ok=$ok")
             ok
         } catch (t: Throwable) {
@@ -263,7 +272,7 @@ class AutomationAccessibilityService : AccessibilityService() {
         return buildJsonObject {
             put("ok", true)
             put("package", root.packageName?.toString() ?: "")
-            node
+            put("node", node)
         }
     }
 
@@ -289,6 +298,7 @@ class AutomationAccessibilityService : AccessibilityService() {
 
         return buildJsonObject {
             put("text", node.text?.toString() ?: "")
+            put("desc", node.contentDescription?.toString() ?: "")
             put("id", node.viewIdResourceName ?: "")
             put("class", node.className?.toString() ?: "")
             put("bounds", "${rect.left},${rect.top},${rect.right},${rect.bottom}")
@@ -302,6 +312,74 @@ class AutomationAccessibilityService : AccessibilityService() {
             put("child_count", node.childCount)
             put("children", children)
         }
+    }
+
+    /**
+     * Band-filtered visible texts (node centers within 6%-92% of screen
+     * height — drops status/nav chrome) plus the current mutation epoch.
+     */
+    fun flatTexts(): Pair<Long, List<String>> {
+        val epoch = mutationEpoch
+        val root = try { rootInActiveWindow } catch (_: Throwable) { null }
+            ?: return epoch to emptyList()
+        val h = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val topY = h * 0.06f
+        val bottomY = h * 0.92f
+        val out = LinkedHashSet<String>()
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > MAX_DEPTH) return
+            val t = node.text?.toString()?.trim()
+            if (!t.isNullOrEmpty()) {
+                val r = Rect()
+                node.getBoundsInScreen(r)
+                if ((r.top + r.bottom) / 2f in topY..bottomY) out.add(t)
+            }
+            for (i in 0 until node.childCount) {
+                try { node.getChild(i)?.let { walk(it, depth + 1) } } catch (_: Throwable) { }
+            }
+        }
+        try { walk(root, 0) } catch (_: Throwable) { }
+        return epoch to out.toList()
+    }
+
+    /**
+     * Poll [flatTexts] every 250ms until two consecutive samples agree
+     * (texts + epoch) or [timeoutMs] elapses. Returns (epoch, texts, stable).
+     */
+    fun observeStable(timeoutMs: Long = 4000L): Triple<Long, List<String>, Boolean> {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        var (epoch, texts) = flatTexts()
+        var stable = false
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(250L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
+            }
+            val (e2, t2) = flatTexts()
+            stable = e2 == epoch && t2 == texts
+            epoch = e2
+            texts = t2
+            if (stable) break
+        }
+        return Triple(epoch, texts, stable)
+    }
+
+    /** Text of the focused editable node, "" if focused-but-empty, null if none. */
+    fun focusedText(): String? {
+        val root = try { rootInActiveWindow } catch (_: Throwable) { null } ?: return null
+        fun walk(node: AccessibilityNodeInfo, depth: Int): String? {
+            if (depth > MAX_DEPTH) return null
+            if (node.isFocused && isEditableNode(node)) return node.text?.toString() ?: ""
+            for (i in 0 until node.childCount) {
+                try {
+                    node.getChild(i)?.let { child -> walk(child, depth + 1)?.let { return it } }
+                } catch (_: Throwable) { }
+            }
+            return null
+        }
+        return try { walk(root, 0) } catch (_: Throwable) { null }
     }
 
     companion object {

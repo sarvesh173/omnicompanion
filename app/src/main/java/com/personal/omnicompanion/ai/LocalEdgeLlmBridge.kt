@@ -16,7 +16,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 
 /**
@@ -59,6 +61,7 @@ object LocalEdgeLlmBridge {
 
     /** Mode A candidate endpoints, probed in order (spec + reference). */
     private val modeAEndpoints = listOf(
+        "http://127.0.0.1:8080/complete",
         "http://127.0.0.1:8080/v1/chat/completions",
         "http://127.0.0.1:5000/mcp",
         "http://127.0.0.1:5000/api/chat"
@@ -67,6 +70,8 @@ object LocalEdgeLlmBridge {
     const val NEEDLE_HOME = "/data/data/com.termux/files/home/Needle"
     const val NEEDLE_LIB = "$NEEDLE_HOME/libneedle_android.so"
     const val NEEDLE_APP = "$NEEDLE_HOME/app.py"
+    const val NEEDLE_CACTUS = "$NEEDLE_HOME/cactus"
+    const val NEEDLE_CACTUS_MODEL = "$NEEDLE_HOME/needle3.cact"
 
     @Volatile
     private var activeEndpoint: String? = null
@@ -97,8 +102,16 @@ object LocalEdgeLlmBridge {
 
     private var appContext: Context? = null
 
+    private val needle3Extracting = AtomicBoolean(false)
+
     fun init(ctx: Context) {
         appContext = ctx.applicationContext
+        if (needle3Extracting.compareAndSet(false, true)) {
+            Thread {
+                try { ensureNeedle3Extracted() } catch (_: Throwable) {}
+                needle3Extracting.set(false)
+            }.start()
+        }
     }
 
     // ------------------------------------------------------------------ //
@@ -122,7 +135,11 @@ object LocalEdgeLlmBridge {
             }
         }
         activeEndpoint = null
-        // Mode B — native engine / weights present?
+        // Mode B — inbuilt Needle3 assets / native engine present?
+        if (needle3Verified()) {
+            AppLogEngine.info("EDGEAI", "Needle3 inbuilt engine detected (assets) — daemon not running")
+            return EngineState.BRIDGED
+        }
         if (nativeEnginePresent()) {
             AppLogEngine.info("EDGEAI", "Needle native engine detected (Mode B) — daemon not running")
             return EngineState.BRIDGED
@@ -146,6 +163,7 @@ object LocalEdgeLlmBridge {
      * it we fall back to the app's own internal-files copy.
      */
     fun nativeEnginePresent(): Boolean {
+        // Needle3 inbuilt assets count here via the filesDir/models/needle3 fallback below.
         if (ShizukuBridge.permissionGranted()) {
             try {
                 val r = ShizukuBridge.exec("test -f '$NEEDLE_LIB' && echo yes || echo no")
@@ -154,8 +172,143 @@ object LocalEdgeLlmBridge {
             }
         }
         val ctx = appContext ?: return false
+        if (File(ctx.filesDir, "models/needle3").exists()) return true
         val localModel = File(ctx.filesDir, "models/needle")
         return localModel.exists()
+    }
+
+    // ------------------------------------------------------------------
+    // Needle3 inbuilt assets (v6.5.2): assets/needle3 -> filesDir/models/needle3
+    // ------------------------------------------------------------------
+
+    private fun needle3Dir(): File? = appContext?.let { File(it.filesDir, "models/needle3") }
+
+    private fun needle3Manifest(): JSONObject? {
+        val ctx = appContext ?: return null
+        return try {
+            val text = ctx.assets.open("needle3/manifest.json").bufferedReader().readText()
+            JSONObject(text)
+        } catch (_: Throwable) { null }
+    }
+
+    fun needle3Present(): Boolean {
+        val dir = needle3Dir() ?: return false
+        return File(dir, "needle3.cact").exists()
+    }
+
+    fun needle3Verified(): Boolean {
+        val dir = needle3Dir() ?: return false
+        val manifest = needle3Manifest() ?: return false
+        val files = manifest.optJSONArray("files") ?: return false
+        for (i in 0 until files.length()) {
+            val e = files.optJSONObject(i) ?: continue
+            val f = File(dir, e.optString("name"))
+            if (!f.exists() || f.length() != e.optLong("size_bytes", -1L)) return false
+            val expectHash = e.optString("sha256", "")
+            if (expectHash.isNotEmpty() && !sha256Hex(f).equals(expectHash, ignoreCase = true)) return false
+        }
+        return needle3Present()
+    }
+
+    fun needle3InfoJson(): JSONObject {
+        val dir = needle3Dir()
+        val manifest = needle3Manifest()
+        val arr = org.json.JSONArray()
+        var total = 0L
+        val files = manifest?.optJSONArray("files")
+        if (files != null) {
+            for (i in 0 until files.length()) {
+                val e = files.optJSONObject(i) ?: continue
+                val name = e.optString("name")
+                val f = dir?.let { File(it, name) }
+                val size = f?.takeIf { it.exists() }?.length() ?: 0L
+                total += e.optLong("size_bytes", 0L)
+                arr.put(JSONObject()
+                    .put("name", name)
+                    .put("size_bytes", e.optLong("size_bytes", 0L))
+                    .put("sha256_expected", e.optString("sha256", ""))
+                    .put("present", f?.exists() == true)
+                    .put("actual_bytes", size))
+            }
+        }
+        val source = when {
+            needle3Verified() -> "inbuilt"
+            nativeEnginePresent() -> "legacy"
+            else -> "none"
+        }
+        return JSONObject()
+            .put("version", manifest?.optString("version", "needle3") ?: "needle3")
+            .put("engine_version", manifest?.optString("engine_version", "3.1.0") ?: "3.1.0")
+            .put("model", manifest?.optString("model", "Cactus-Compute/needle3") ?: "Cactus-Compute/needle3")
+            .put("present", needle3Present())
+            .put("verified", needle3Verified())
+            .put("source", source)
+            .put("dir", dir?.absolutePath ?: JSONObject.NULL)
+            .put("total_bytes", total)
+            .put("files", arr)
+    }
+
+    private fun sha256Hex(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Idempotent first-run extraction. Blocking — call off main thread. */
+    @Synchronized fun ensureNeedle3Extracted(): JSONObject {
+        val ctx = appContext ?: return JSONObject().put("error", "no context")
+        val manifest = needle3Manifest() ?: return JSONObject().put("error", "manifest missing")
+        val version = manifest.optString("version", "needle3")
+        val dir = File(ctx.filesDir, "models/needle3")
+        dir.mkdirs()
+        val marker = File(dir, ".extracted-$version")
+        val files = manifest.optJSONArray("files") ?: org.json.JSONArray()
+        var copied = 0
+        var bytes = 0L
+        val copiedNames = org.json.JSONArray()
+        for (i in 0 until files.length()) {
+            val e = files.optJSONObject(i) ?: continue
+            val name = e.optString("name")
+            if (name.isBlank() || name.contains("..")) continue
+            val dest = File(dir, name)
+            val wantSize = e.optLong("size_bytes", -1L)
+            if (dest.exists() && dest.length() == wantSize && marker.exists()) continue
+            dest.parentFile?.mkdirs()
+            val tmp = File(dest.parentFile, dest.name + ".tmp")
+            ctx.assets.open("needle3/$name").use { input ->
+                tmp.outputStream().use { out -> input.copyTo(out) }
+            }
+            if (tmp.length() != wantSize) {
+                tmp.delete()
+                return JSONObject().put("error", "failed: size mismatch for $name").put("verified", false)
+            }
+            val hash = sha256Hex(tmp)
+            val expect = e.optString("sha256", "")
+            if (expect.isNotEmpty() && !hash.equals(expect, ignoreCase = true)) {
+                tmp.delete()
+                return JSONObject().put("error", "failed: sha256 mismatch for $name").put("verified", false)
+            }
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true); tmp.delete()
+            }
+            copied++; bytes += dest.length(); copiedNames.put(name)
+        }
+        if (!marker.exists()) marker.createNewFile()
+        return JSONObject()
+            .put("extracted_now", copied > 0)
+            .put("already_present", copied == 0)
+            .put("copied", copiedNames)
+            .put("bytes", bytes)
+            .put("verified", needle3Verified())
+            .put("dir", dir.absolutePath)
     }
 
     /**
@@ -163,10 +316,21 @@ object LocalEdgeLlmBridge {
      * `nohup python app.py &` — returns a human-readable status line.
      */
     fun bootDaemon(): String {
+        if (needle3Verified()) {
+            val r = ensureNeedle3Extracted()
+            return "Needle3 inbuilt assets ready (verified=${r.optBoolean("verified")}) — engine ${cachedState.name}"
+        }
         if (!ShizukuBridge.permissionGranted()) {
             return "Shizuku is required to spawn the Termux daemon — start Shizuku and grant permission"
         }
         return try {
+            val cactus = ShizukuBridge.exec("test -x '$NEEDLE_CACTUS' && echo yes || echo no")
+            if (cactus.stdout.trim() == "yes") {
+                ShizukuBridge.exec("nohup '$NEEDLE_CACTUS' --model '$NEEDLE_CACTUS_MODEL' --serve --port 8080 > '$NEEDLE_HOME/cactus.log' 2>&1 &")
+                Thread.sleep(1200)
+                val cactusState = probe()
+                return "Cactus daemon launch signal sent (${cactus.exitCode}) — engine now $cactusState"
+            }
             val r = ShizukuBridge.exec("test -f '$NEEDLE_APP' || echo missing")
             if (r.stdout.trim() == "missing") {
                 return "app.py not found at $NEEDLE_APP — is the 14MB model installed in Termux?"
@@ -219,11 +383,15 @@ object LocalEdgeLlmBridge {
         }
         activeEndpoint = endpoint
 
-        val payload = JSONObject()
-            .put("prompt", prompt)
-            .put("messages", org.json.JSONArray().put(
-                JSONObject().put("role", "user").put("content", prompt)))
-            .put("max_tokens", 64)
+        val payload = if (endpoint.endsWith("/complete")) {
+            JSONObject().put("input", prompt)
+        } else {
+            JSONObject()
+                .put("prompt", prompt)
+                .put("messages", org.json.JSONArray().put(
+                    JSONObject().put("role", "user").put("content", prompt)))
+                .put("max_tokens", 64)
+        }
         val request = Request.Builder()
             .url(endpoint)
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
@@ -256,9 +424,13 @@ object LocalEdgeLlmBridge {
         when {
             json.has("choices") -> json.getJSONArray("choices")
                 .getJSONObject(0).getJSONObject("message").optString("content", body)
+            // Cactus /complete success schema unverified on device — raw body fallback below.
+            json.has("output") -> json.optString("output", body)
             json.has("response") -> json.optString("response", body)
             json.has("reply") -> json.optString("reply", body)
-            json.has("output") -> json.optString("output", body)
+            json.has("result") -> json.optString("result", body)
+            json.has("text") -> json.optString("text", body)
+            json.has("completion") -> json.optString("completion", body)
             else -> body.take(800)
         }
     } catch (_: Throwable) {
@@ -424,9 +596,13 @@ object LocalEdgeLlmBridge {
         }
         activeEndpoint = endpoint
         return try {
-            val payload = JSONObject()
-                .put("prompt", prompt)
-                .put("max_tokens", 64)
+            val payload = if (endpoint.endsWith("/complete")) {
+                JSONObject().put("input", prompt)
+            } else {
+                JSONObject()
+                    .put("prompt", prompt)
+                    .put("max_tokens", 64)
+            }
             val request = Request.Builder()
                 .url(endpoint)
                 .post(payload.toString().toRequestBody("application/json".toMediaType()))
@@ -442,11 +618,18 @@ object LocalEdgeLlmBridge {
 
     /** Live state snapshot for the dashboard / HTTP API (refreshes cache). */
     fun stateSnapshot(): JSONObject {
+        val info = needle3InfoJson()
         val state = try { probeAndUpdate() } catch (_: Throwable) { cachedState }
         return JSONObject()
             .put("state", state.name)
             .put("endpoint", activeEndpoint ?: JSONObject.NULL)
             .put("native_engine", nativeEnginePresent())
+            .put("needle3_present", needle3Present())
+            .put("needle3_verified", needle3Verified())
+            .put("needle_source", info.optString("source", "none"))
+            .put("needle3_version", info.optString("version", "needle3"))
+            .put("needle3_dir", needle3Dir()?.absolutePath ?: JSONObject.NULL)
+            .put("model_bytes", info.optLong("total_bytes", 0L))
             .put("mode_a_endpoints", org.json.JSONArray(modeAEndpoints))
             .put("torch_on", TorchController.torchOn)
             .put("last_reply", lastReply ?: JSONObject.NULL)
