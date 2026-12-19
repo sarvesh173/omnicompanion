@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OmniCompanion</string>
+    <string name="accessibility_service_description">OmniCompanion uses this service to automate taps, swipes and key presses on your device when you (or your AI agent) send commands to the local bridge or the relay server, and to capture fully silent screenshots for visual automation. Screen content is processed on-device only and never leaves your phone.</string>
+    <string name="notif_title">OmniCompanion Bridge Active</string>
+    <string name="notif_text">WebSocket bridge standing by</string>
+    <string name="notif_ws_authenticated">Relay connected &amp; authenticated</string>
+    <string name="notif_ws_connecting">Relay connecting / reconnecting…</string>
+    <string name="notif_ws_auth_failed">Relay rejected the token — check credentials</string>
+    <string name="notif_lan_suffix">LAN API on port %1$d</string>
+</resources>

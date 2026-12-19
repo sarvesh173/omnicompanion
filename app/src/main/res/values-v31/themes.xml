@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      OmniInstrument app theme, Android 12+ (API 31) overlay: cold-start
+      splash on the deep instrument canvas with the launcher ring-and-dot
+      animated icon. No splashscreen library — the platform handles it.
+    -->
+    <style name="Theme.OmniInstrument" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

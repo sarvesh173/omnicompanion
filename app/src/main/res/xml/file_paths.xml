@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- alarm custom sounds live under filesDir/alarms/ -->
+    <files-path name="alarm_media" path="alarms/" />
+    <!-- generic app-local file serving (files_* tool paths) -->
+    <files-path name="app_files" path="." />
+</paths>

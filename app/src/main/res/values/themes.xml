@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      OmniInstrument app theme. Base (pre-31) definition: the Material3
+      DayNight NoActionBar chrome. The v31 overlay adds the cold-start
+      splash specification (background + animated launcher mark).
+    -->
+    <style name="Theme.OmniInstrument" parent="Theme.Material3.DayNight.NoActionBar" />
+</resources>
