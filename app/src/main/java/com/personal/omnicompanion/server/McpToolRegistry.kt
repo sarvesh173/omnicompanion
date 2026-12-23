@@ -468,6 +468,16 @@ object McpToolRegistry {
                 EMPTY_SCHEMA
             ),
             tool(
+                "needle_jni_status", "Needle JNI status",
+                "Report inbuilt Needle3 JNI engine state: library available, model loaded, model count, last error.",
+                EMPTY_SCHEMA, readOnly = true
+            ),
+            tool(
+                "needle_complete_jni", "Needle complete (JNI)",
+                "Run one in-process Needle3 completion via JNI (loads verified .cact once). Returns null/error text if engine unavailable.",
+                """{"type":"object","properties":{"prompt":{"type":"string","description":"Prompt text"},"max_new_tokens":{"type":"integer","minimum":1,"maximum":512,"default":64,"description":"Max response tokens"}},"required":["prompt"],"additionalProperties":false}"""
+            ),
+            tool(
                 "ui_nodes_dump", "UI nodes dump",
                 "Dump the accessibility node tree (text/desc/id/class/clickable/bounds) for grounded taps.",
                 EMPTY_SCHEMA, readOnly = true
@@ -752,6 +762,8 @@ object McpToolRegistry {
         "local_llm_prompt" -> implLocalLlmPrompt(args)
         "needle_info" -> implNeedleInfo(context)
         "needle_ensure" -> implNeedleEnsure(context)
+        "needle_jni_status" -> implNeedleJniStatus(context)
+        "needle_complete_jni" -> implNeedleCompleteJni(context, args)
         "ui_nodes_dump" -> implUiNodesDump(context)
         "ui_observe_verified" -> implUiObserveVerified(context, args)
         "tap_verified" -> implTapVerified(context, args)
@@ -2352,6 +2364,34 @@ object McpToolRegistry {
             else textResult(r.toString())
         } catch (t: Throwable) {
             errorResult("needle_ensure failed: ${t.message}")
+        }
+    }
+
+    private fun implNeedleJniStatus(context: Context): McpToolResult {
+        return try {
+            val s = LocalEdgeLlmBridge.needleJniStatusJson()
+            s.put("engine_state", LocalEdgeLlmBridge.cachedState.name)
+            s.put("needle3_verified", LocalEdgeLlmBridge.needle3Verified())
+            textResult(s.toString())
+        } catch (t: Throwable) {
+            errorResult("needle_jni_status failed: ${t.message}")
+        }
+    }
+
+    private fun implNeedleCompleteJni(context: Context, args: JSONObject): McpToolResult {
+        val prompt = try { requiredString(args, "prompt") } catch (t: Throwable) { return errorResult(t.message ?: "missing prompt") }
+        val maxTokens = args.optInt("max_new_tokens", 64).coerceIn(1, 512)
+        return try {
+            // JNI complete is blocking/CPU work - caller thread is MCP worker, acceptable here.
+            val out = LocalEdgeLlmBridge.needleCompleteJni(prompt, maxTokens)
+            if (out.isNullOrEmpty()) {
+                val err = try { LocalEdgeLlmBridge.needleJniStatusJson().optString("jni_last_error", "") } catch (_: Throwable) { "" }
+                errorResult("needle_jni unavailable or empty result" + if (err.isNotEmpty()) ": $err" else "")
+            } else {
+                textResult(out)
+            }
+        } catch (t: Throwable) {
+            errorResult("needle_complete_jni failed: ${t.message}")
         }
     }
 

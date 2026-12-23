@@ -394,4 +394,4 @@ curl -s -X POST http://127.0.0.1:8788/mcp -H 'Content-Type: application/json' -d
 **Destructive set (10):** reboot, notifications_dismiss, notifications_clear_all, files_delete, shell_exec, settings_put, permissions_grant_all, device_admin_activate, alarm_cancel, jobs_cancel.
 **ReadOnly set (32):** (+ alarm_list, dnd_status, jobs_list, jobs_results, screentime_latest, screentime_archive_info, health_status, sensors_list, sensors_read) device_status, device_info, battery_status, screen_state, apps_list, app_info, notifications_list, screenshot_capture, files_list, files_read, clipboard_get, volume_get, settings_get, logcat_tail, permissions_status, device_admin_status, accessibility_status, notification_listener_status, termux_bridge_status, gateway_status, local_llm_status, logs_recent, bridge_info.
 
-*End of contract — 95 tools (live `tools/list` on v6.5.2) / 1 endpoint `POST /mcp` / protocol 2025-06-18.*
+*End of contract — 97 tools (live `tools/list` on v6.5.2) / 1 endpoint `POST /mcp` / protocol 2025-06-18.*

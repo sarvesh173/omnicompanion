@@ -18,7 +18,7 @@
 
 OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root when the user enables it in the app and Magisk has granted access.
 
-Current version: **6.5.2** (versionCode 22). The phone reports 95 live MCP tools.
+Current version: **6.5.3** (versionCode 23). The phone reports 97 live MCP tools.
 
 ## Screenshots
 
@@ -27,6 +27,11 @@ Current version: **6.5.2** (versionCode 22). The phone reports 95 live MCP tools
   &nbsp;
   <img src="docs/assets/advanced.png" alt="Advanced tab with local LLM and shell" width="300">
 </p>
+
+## What changed in 6.5.3
+
+- JNI engine linked in: `libomni_cactus.so` (Cactus runtime 4.2.2, NDK 28.2) loads the verified `needle3.cact` in-process. `needle_jni_status` reports library/loaded state; `needle_complete_jni` runs one completion (tool-call model: with no tools declared it returns an empty call envelope, which is correct behaviour, not a chat reply).
+- CI installs NDK 28.2 + CMake 3.22.1 so tagged builds link the native library.
 
 ## What changed in 6.5.2
 
@@ -58,7 +63,7 @@ On the same LAN or over Tailscale, replace `127.0.0.1` with the phone address sh
 
 ## Tools
 
-95 MCP tools. Full contract with schemas, examples, and error cases: [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md).
+97 MCP tools. Full contract with schemas, examples, and error cases: [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md).
 
 | Area | Tools |
 |---|---|
@@ -98,11 +103,11 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 The project has no signing config in git, so Gradle produces an unsigned APK at `app/build/outputs/apk/release/app-release-unsigned.apk`. Sign it with your own keystore before installing on a device that already has a differently signed build.
 
-Needle3 weights (`needle3.cact`, tokenizer) are not in this repository. The release APK for v6.5.2 includes them; upstream weights are at `Cactus-Compute/needle3` on Hugging Face. Without them the app still builds and runs, and `needle_info` reports `present: false`.
+Needle3 weights (`needle3.cact`, tokenizer) and `libcactus.a` are not in this repository. The signed release APK includes them; upstream weights are at `Cactus-Compute/needle3` on Hugging Face. Without them the app still builds and runs, and `needle_info` reports `present: false`.
 
 ## Limitations
 
-- `local_llm_prompt` needs a live model endpoint. Bundled assets alone report `BRIDGED`; in-process inference needs the Cactus runtime linked in (not in this release).
+- `local_llm_prompt` still needs a live HTTP endpoint. The JNI path (`needle_complete_jni`) runs in-process but Needle3 is a tool-calling model, so plain chat prompts return an empty call envelope.
 - Shizuku and Termux tools only work after their separate grants. Root tools only work after the user enables root in the app and Magisk grants access.
 - The HTTP API has no authentication. Do not expose port 8788 beyond your own LAN, USB forward, or Tailscale.
 

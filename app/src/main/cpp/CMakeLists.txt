@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(omni_cactus)
+add_library(cactus STATIC IMPORTED)
+set_target_properties(cactus PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_SOURCE_DIR}/libcactus.a)
+add_library(omni_cactus SHARED jni_cactus.cpp)
+target_link_libraries(omni_cactus cactus log)

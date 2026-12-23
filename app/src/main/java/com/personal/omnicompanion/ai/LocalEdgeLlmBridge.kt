@@ -616,6 +616,34 @@ object LocalEdgeLlmBridge {
         }
     }
 
+    private var needleJniLoaded: Boolean = false
+
+    fun needleJniAvailable(): Boolean = CactusNative.available
+
+    fun needleCompleteJni(prompt: String, maxNewTokens: Int = 64): String? {
+        if (!needle3Verified()) return null
+        if (!CactusNative.available) return null
+        if (!needleJniLoaded) {
+            val dir = needle3Dir() ?: return null
+            val file = File(dir, "needle3.cact")
+            if (CactusNative.loadFromFile(file) != 0) return null
+            CactusNative.initDefault()
+            needleJniLoaded = true
+        }
+        return CactusNative.completeText(prompt, maxNewTokens)
+    }
+
+    fun needleJniStatusJson(): JSONObject {
+        val loaded = needleJniLoaded
+        val jniOk = try { CactusNative.available } catch (_: Throwable) { false }
+        val ver = try { if (jniOk) CactusNative.nativeVersion() else "" } catch (_: Throwable) { "" }
+        return JSONObject()
+            .put("jni_available", jniOk)
+            .put("jni_loaded", loaded)
+            .put("jni_model_count", ver)
+            .put("jni_last_error", try { if (jniOk) CactusNative.nativeLastError() else "" } catch (_: Throwable) { "" })
+    }
+
     /** Live state snapshot for the dashboard / HTTP API (refreshes cache). */
     fun stateSnapshot(): JSONObject {
         val info = needle3InfoJson()
@@ -630,6 +658,8 @@ object LocalEdgeLlmBridge {
             .put("needle3_version", info.optString("version", "needle3"))
             .put("needle3_dir", needle3Dir()?.absolutePath ?: JSONObject.NULL)
             .put("model_bytes", info.optLong("total_bytes", 0L))
+            .put("needle_jni_available", needle3InfoJson().optBoolean("verified", false) && needleJniAvailable())
+            .put("needle_jni_loaded", needleJniLoaded)
             .put("mode_a_endpoints", org.json.JSONArray(modeAEndpoints))
             .put("torch_on", TorchController.torchOn)
             .put("last_reply", lastReply ?: JSONObject.NULL)

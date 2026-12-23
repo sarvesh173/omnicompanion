@@ -20,7 +20,14 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
+          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools ndk;28.2.13676358 cmake;3.22.1'
+      - name: Pin installed NDK 28.2.13676358
+        run: |
+          ndk_dir="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/28.2.13676358"
+          test -d "$ndk_dir" || { echo "NDK 28.2.13676358 not found at $ndk_dir"; exit 1; }
+          echo "ANDROID_NDK_HOME=$ndk_dir" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk_dir" >> "$GITHUB_ENV"
+          echo "ndk.dir=$ndk_dir" >> local.properties
       - name: Grant Gradle executable
         run: chmod +x gradlew
       - name: Build unsigned release APK

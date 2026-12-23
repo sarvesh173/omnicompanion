@@ -9,12 +9,23 @@ android {
     namespace = "com.personal.omnicompanion"
     compileSdk = 35
 
+    ndkVersion = "28.2.13676358"
+
     defaultConfig {
         applicationId = "com.personal.omnicompanion"
         minSdk = 28
         targetSdk = 35
-        versionCode = 22
-        versionName = "6.5.2"
+        versionCode = 23
+        versionName = "6.5.3"
+
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += "-DANDROID_STL=c++_static"
+            }
+        }
     }
 
     buildTypes {
@@ -38,6 +49,11 @@ android {
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
     }
     packaging {
         resources {
