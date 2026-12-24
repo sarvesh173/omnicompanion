@@ -616,18 +616,21 @@ object LocalEdgeLlmBridge {
         }
     }
 
-    private var needleJniLoaded: Boolean = false
+    @Volatile private var needleJniLoaded: Boolean = false
 
     fun needleJniAvailable(): Boolean = CactusNative.available
 
-    fun needleCompleteJni(prompt: String, maxNewTokens: Int = 64): String? {
+    @Synchronized fun needleCompleteJni(prompt: String, maxNewTokens: Int = 64): String? {
         if (!needle3Verified()) return null
         if (!CactusNative.available) return null
         if (!needleJniLoaded) {
             val dir = needle3Dir() ?: return null
             val file = File(dir, "needle3.cact")
             if (CactusNative.loadFromFile(file) != 0) return null
-            CactusNative.initDefault()
+            if (CactusNative.initDefault() != 0) {
+                AppLogEngine.warn("EDGEAI", "Cactus JNI init failed: ${CactusNative.nativeLastError()}")
+                return null
+            }
             needleJniLoaded = true
         }
         return CactusNative.completeText(prompt, maxNewTokens)

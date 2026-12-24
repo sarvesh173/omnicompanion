@@ -30,6 +30,18 @@ jobs:
           echo "ndk.dir=$ndk_dir" >> local.properties
       - name: Grant Gradle executable
         run: chmod +x gradlew
+      - name: Download libcactus.a (and cactus.h if missing)
+        run: |
+          set -euo pipefail
+          cd app/src/main/cpp
+          if [ ! -f cactus.h ]; then
+            curl -L --fail -o cactus.h https://huggingface.co/Cactus-Compute/cactus/resolve/main/releases/4.2.2/android-arm64/cactus.h
+          fi
+          curl -L --fail -o libcactus.a https://huggingface.co/Cactus-Compute/cactus/resolve/main/releases/4.2.2/android-arm64/libcactus.a
+          printf '%s  %s\n' 'c46f6455475f7af2c03490ad4f2723f5fe928c90096e1b23aaec4b00493b59ea' 'libcactus.a' > libcactus.a.sha256
+          sha256sum -c libcactus.a.sha256
+          rm -f libcactus.a.sha256
+          test "$(stat -c %s libcactus.a)" -eq 3455054
       - name: Build unsigned release APK
         run: ./gradlew :app:assembleRelease --stacktrace
       - name: Upload APK artifact

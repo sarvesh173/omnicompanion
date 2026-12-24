@@ -1,4 +1,8 @@
 #include <jni.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 #include <cstring>
 #include <cstdio>
@@ -17,6 +21,26 @@ Java_com_personal_omnicompanion_ai_CactusNative_nativeLoad(JNIEnv* env, jobject 
     if (!ptr) return -1;
     jint rc = cactus_load(reinterpret_cast<const unsigned char*>(ptr), static_cast<unsigned long long>(len));
     env->ReleaseByteArrayElements(data, ptr, JNI_ABORT);
+    return rc;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_personal_omnicompanion_ai_CactusNative_nativeLoadPath(JNIEnv* env, jobject thiz, jstring path) {
+    (void)thiz;
+    if (!path) return -1;
+    const char* p = env->GetStringUTFChars(path, nullptr);
+    if (!p) return -1;
+    int fd = open(p, O_RDONLY);
+    env->ReleaseStringUTFChars(path, p);
+    if (fd < 0) return -1;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size <= 0) { close(fd); return -1; }
+    void* mem = mmap(nullptr, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (mem == MAP_FAILED) { close(fd); return -1; }
+    jint rc = cactus_load(reinterpret_cast<const unsigned char*>(mem), static_cast<unsigned long long>(st.st_size));
+    // NOTE: assumes cactus_load copies/parses eagerly; if engine retains pointer this is still unsafe - verify on device via complete test.
+    munmap(mem, st.st_size);
+    close(fd);
     return rc;
 }
 
@@ -41,10 +65,12 @@ Java_com_personal_omnicompanion_ai_CactusNative_nativeComplete(JNIEnv* env, jobj
     if (!input) return nullptr;
     const char* in = env->GetStringUTFChars(input, nullptr);
     if (!in) return nullptr;
-    std::vector<char> buf(64 * 1024, '\0');
-    int rc = cactus_complete(in, nullptr, 0, maxNewTokens, buf.data(), static_cast<int>(buf.size()));
+    const int cap = 64 * 1024;
+    std::vector<char> buf(cap + 1, '\0');
+    int rc = cactus_complete(in, nullptr, 0, maxNewTokens, buf.data(), cap);
     env->ReleaseStringUTFChars(input, in);
     if (rc < 0) return nullptr;
+    buf[cap] = '\0';
     return env->NewStringUTF(buf.data());
 }
 
