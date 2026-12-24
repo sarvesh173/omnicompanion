@@ -32,14 +32,18 @@ jobs:
           sha256sum out/*
       - name: Delete old unsigned assets on target release
         run: |
-          set -euo pipefail
+          set -uo pipefail
           tag="${{ inputs.tag || github.ref_name }}"
           repo="${{ github.repository }}"
-          assets=$(gh api "repos/${repo}/releases/tags/${tag}/assets" --paginate)
+          rel_id=$(gh api "repos/${repo}/releases/tags/${tag}" --jq .id 2>/dev/null || echo "")
+          if [ -z "$rel_id" ]; then echo "no existing release for $tag - skip cleanup"; exit 0; fi
+          assets=$(gh api "repos/${repo}/releases/${rel_id}/assets" --paginate 2>/dev/null || echo '[]')
           ids=$(printf '%s' "$assets" | jq -r '.[] | select(.name == "app-release-unsigned.apk") | .id')
           for id in $ids; do
-            gh api -X DELETE "repos/${repo}/releases/assets/${id}"
+            echo "deleting unsigned asset $id"
+            gh api -X DELETE "repos/${repo}/releases/assets/${id}" || echo "delete $id failed (continuing)"
           done
+          echo "cleanup done" 
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish GitHub Release (signed, simple name)
