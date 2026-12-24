@@ -627,8 +627,10 @@ object LocalEdgeLlmBridge {
             val dir = needle3Dir() ?: return null
             val file = File(dir, "needle3.cact")
             if (CactusNative.loadFromFile(file) != 0) return null
-            if (CactusNative.initDefault() != 0) {
-                AppLogEngine.warn("EDGEAI", "Cactus JNI init failed: ${CactusNative.nativeLastError()}")
+            val initRc = CactusNative.initDefault()
+            // cactus_init returns prefix token count (>0) on success - see docs.rs cactus_init.
+            if (initRc < 0) {
+                AppLogEngine.warn("EDGEAI", "Cactus JNI init failed rc=$initRc: ${CactusNative.nativeLastError()}")
                 return null
             }
             needleJniLoaded = true
