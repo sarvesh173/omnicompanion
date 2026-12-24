@@ -10,7 +10,7 @@ package com.personal.omnicompanion.core
 object Constants {
 
     /** Human-visible app version (must match build.gradle.kts versionName). */
-    const val APP_VERSION = "6.5.4"
+    const val APP_VERSION = "6.5.5"
 
     /** Local HTTP/MCP server port (was 5000 in v4.0). */
     const val SERVER_PORT = 8788

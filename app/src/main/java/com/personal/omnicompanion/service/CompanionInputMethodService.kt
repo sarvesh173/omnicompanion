@@ -120,7 +120,9 @@ class CompanionInputMethodService : InputMethodService() {
          * True when this IME is the system default input method, or at least
          * present in the enabled input methods list (selectable by the user).
          */
-        fun enabled(context: Context): Boolean {
+        fun enabled(context: Context): Boolean = try { enabledInner(context) } catch (_: Throwable) { instance != null }
+
+        private fun enabledInner(context: Context): Boolean {
             val resolver = context.contentResolver
             val defaultIme = Settings.Secure.getString(resolver, "default_input_method")
             if (defaultIme != null && defaultIme.contains(PACKAGE_ID)) return true

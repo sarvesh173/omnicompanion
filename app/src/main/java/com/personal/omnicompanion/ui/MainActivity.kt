@@ -338,6 +338,11 @@ class MainActivity : ComponentActivity() {
                         computePermissionsState(superGrantRunning, lastSuperGrantResult)
                     }
                     permissions = p
+                    // Dashboard hero (serverRunning) must track the async FGS start too:
+                    // first compose reads running=false before the service binds, and
+                    // otherwise nothing re-reads it until the next ON_RESUME/action.
+                    val d = withContext(Dispatchers.Default) { computeDashboardState() }
+                    dashboard = d
                 }
             }
         }
@@ -826,7 +831,7 @@ class MainActivity : ComponentActivity() {
     } catch (t: Throwable) {
         AppLogEngine.error("SYS", "computeDashboardState failed: ${t.javaClass.simpleName}: ${t.message}")
         DashboardUiState(
-            serverRunning = false,
+            serverRunning = HttpServerEngine.running,
             port = Constants.SERVER_PORT,
             permissionsGranted = 0,
             permissionsTotal = 0,
