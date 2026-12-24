@@ -30,6 +30,18 @@ jobs:
           cp "$apk" "out/OmniCompanion-${tag}.apk"
           ls -lh out/
           sha256sum out/*
+      - name: Delete old unsigned assets on target release
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag || github.ref_name }}"
+          repo="${{ github.repository }}"
+          assets=$(gh api "repos/${repo}/releases/tags/${tag}/assets" --paginate)
+          ids=$(printf '%s' "$assets" | jq -r '.[] | select(.name == "app-release-unsigned.apk") | .id')
+          for id in $ids; do
+            gh api -X DELETE "repos/${repo}/releases/assets/${id}"
+          done
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish GitHub Release (signed, simple name)
         uses: softprops/action-gh-release@v2
         with:

@@ -18,7 +18,7 @@
 
 OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root when the user enables it in the app and Magisk has granted access.
 
-Current version: **6.5.3** (versionCode 23). The phone reports 97 live MCP tools.
+Current version: **6.5.5** (versionCode 25). The phone reports 97 live MCP tools.
 
 ## Screenshots
 
@@ -27,6 +27,11 @@ Current version: **6.5.3** (versionCode 23). The phone reports 97 live MCP tools
   &nbsp;
   <img src="docs/assets/advanced.png" alt="Advanced tab with local LLM and shell" width="300">
 </p>
+
+## What changed in 6.5.5
+
+- Dashboard hero no longer shows Offline while the server is running: the IME enabled-check `SecurityException` on Android 14 is contained, and the dashboard state refreshes on the live 3s loop.
+- JNI memory-safety: mmap-based model load, synchronized completion, sentinel-terminated output buffer.
 
 ## What changed in 6.5.3
 
