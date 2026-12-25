@@ -183,7 +183,9 @@ private fun HeroCard(
             Text(
                 text = "Port :${state.port} • Tailscale / LAN Ready" + (if (state.deviceName.isNotBlank()) " • ${state.deviceName}" else ""),
                 fontSize = M3Expressive.FontSubtext,
-                color = M3Expressive.TextSecondary
+                color = M3Expressive.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(12.dp))
             MonoChip(
@@ -200,7 +202,9 @@ private fun HeroCard(
                     text = telemetry,
                     fontSize = M3Expressive.FontBadge,
                     letterSpacing = M3Expressive.TrackBadge,
-                    color = M3Expressive.TextSecondary
+                    color = M3Expressive.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -269,6 +273,8 @@ private fun PermissionsCard(
                     text = "Permissions Ready",
                     fontSize = M3Expressive.FontSubtext,
                     color = M3Expressive.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
             }

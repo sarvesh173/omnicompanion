@@ -10,7 +10,7 @@ package com.personal.omnicompanion.core
 object Constants {
 
     /** Human-visible app version (must match build.gradle.kts versionName). */
-    const val APP_VERSION = "6.5.12"
+    const val APP_VERSION = "6.5.13"
 
     /** Fallback port only. The live port is per-device (Prefs.serverPort,
      *  stable per install) so multiple phones on one Tailscale network

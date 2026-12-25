@@ -450,7 +450,7 @@ object McpToolRegistry {
             ),
             tool(
                 "permissions_grant_all", "Grant all permissions",
-                "Batch-grant every missing dangerous permission via Shizuku.",
+                "Batch-grant every missing dangerous permission via root (su) when enabled, else Shizuku.",
                 """{"type":"object","properties":{"dry_run":{"type":"boolean","default":false,"description":"Report the grant plan without executing it"}},"required":[],"additionalProperties":false}""",
                 destructive = true
             ),
@@ -2372,8 +2372,12 @@ object McpToolRegistry {
                     .toString()
             )
         }
-        if (!ShizukuBridge.permissionGranted()) {
-            return errorResult("Shizuku not connected — SuperGrant batch submission refused")
+        val rootReady = try {
+            com.personal.omnicompanion.core.Prefs.rootAutoEnable(context) &&
+                com.personal.omnicompanion.core.RootBridge.granted()
+        } catch (_: Throwable) { false }
+        if (!rootReady && !ShizukuBridge.permissionGranted()) {
+            return errorResult("Neither root (su) nor Shizuku is available — enable root in the app or grant Shizuku, then retry")
         }
         return try {
             val summary = PermissionManager.superGrant(context) { }
