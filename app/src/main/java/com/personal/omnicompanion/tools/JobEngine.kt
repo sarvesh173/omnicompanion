@@ -265,7 +265,7 @@ object JobEngine {
                         ctx,
                         job.payload.optString("title", "OmniCompanion job"),
                         job.payload.optString("text", "'${job.label}' fired"),
-                        0, "text"
+                        0, "big_text"
                     )
                     ok = r.optBoolean("ok")
                     summary = if (ok) "notification sent" else r.optString("error")
@@ -302,7 +302,7 @@ object JobEngine {
             runCatching {
                 NotifySender.send(
                     ctx, "Job '${job.label}' ${if (ok) "done" else "failed"}",
-                    summary, 0, "text"
+                    summary, 0, "big_text"
                 )
             }
         }

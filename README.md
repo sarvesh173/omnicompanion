@@ -18,7 +18,11 @@
 
 OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root when the user enables it in the app and Magisk has granted access.
 
-Current version: **6.5.8** (versionCode 28). The phone reports 107 live MCP tools.
+Current version: **6.5.9** (versionCode 29). The phone reports 107 live MCP tools.
+
+## What changed in 6.5.9
+
+- Notification style parameter is now honored: `big_text` expands long text in heads-up banners, plain `text` stays compact; job notifications use the expandable style.
 
 ## What changed in 6.5.8
 

@@ -65,7 +65,10 @@ object NotifySender {
         if (timeoutMs > 0) {
             builder = builder.setUsesChronometer(true).setTimeoutAfter(timeoutMs)
         }
-        builder = builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        builder = when (style) {
+        "big_text" -> builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        else -> builder  // default "text" style
+    }
         return try {
             NotificationManagerCompat.from(ctx).notify(notifId, builder.build())
             LogBus.log("NotifySender: notification $notifId '$title'")
