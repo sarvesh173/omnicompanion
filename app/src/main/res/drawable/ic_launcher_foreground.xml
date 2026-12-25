@@ -2,9 +2,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- OmniCompanion mark: orbit ring + core + live node (logo-design concept3, centred in 66dp safe zone). -->
+    <!-- OmniCompanion mark: orbit ring + core + live node at 3 o'clock (logo-design concept3; node per REVIEW2). -->
     <path android:pathData="M21,54 a33,33 0 1,0 66,0 a33,33 0 1,0 -66,0 z"
         android:strokeColor="#FF5C00" android:strokeWidth="4" android:strokeLineCap="round" android:fillColor="#00000000"/>
     <path android:pathData="M46,54 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0 z" android:fillColor="#FF5C00"/>
-    <path android:pathData="M79,49 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 z" android:fillColor="#FF5C00"/>
+    <path android:pathData="M81,54 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 z" android:fillColor="#FF5C00"/>
 </vector>
