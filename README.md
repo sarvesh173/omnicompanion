@@ -1,3 +1,20 @@
+> [!WARNING]
+> **Installation note — direct installs are blocked by Play Protect on some devices.** OmniCompanion requests sensitive permissions (accessibility, device admin, overlay, usage access, and similar), so Google Play Protect may show "App blocked to protect your device" and refuse the install. This is expected for an app distributed outside the Play Store.
+
+### How to install
+
+**Option A (recommended) — allow this one install:**
+1. Open the APK. When Play Protect blocks it, tap **More details**.
+2. Tap **Install anyway**.
+
+**Option B — turn off the scan for sideloaded apps:**
+1. Open the **Google Play Store** app and tap your **profile icon** (top right).
+2. Tap **Play Protect** → **Settings** (gear icon).
+3. Turn off **Scan apps with Play Protect**, then install the APK.
+4. **Turn it back on afterwards** — leaving it off removes protection against genuinely harmful apps.
+
+Only install builds from this repository's [Releases](https://github.com/sarvesh173/omnicompanion/releases).
+
 <p align="center">
   <img src="docs/assets/demo.webp" alt="OmniCompanion dashboard and Advanced tabs" width="720">
 </p>
@@ -72,8 +89,8 @@ Current version: **6.5.9** (versionCode 29). The phone reports 107 live MCP tool
 
 ### Install
 
-1. Download the signed APK from the [latest release](https://github.com/sarvesh173/omnicompanion/releases/latest), or build from source (below).
-2. Allow installs from your browser or file manager, then open the APK. Upgrades over 6.5.x keep your data (same signing certificate).
+1. Download the APK from the [latest release](https://github.com/sarvesh173/omnicompanion/releases/latest), or build from source (below).
+2. Allow installs from your browser or file manager, then open the APK. Upgrades over 6.5.x keep your data and settings.
 3. Open the app. Grant the runtime permissions it asks for. For shell tools, also start Shizuku and grant OmniCompanion access there. For Termux tools, grant the `RUN_COMMAND` permission to OmniCompanion.
 
 ### Connect an agent
@@ -128,9 +145,9 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew :app:assembleRelease
 ```
 
-The project has no signing config in git, so Gradle produces an unsigned APK at `app/build/outputs/apk/release/app-release-unsigned.apk`. Sign it with your own keystore before installing on a device that already has a differently signed build.
+Gradle produces `app/build/outputs/apk/release/app-release-unsigned.apk`. Local builds need your own release credentials before they can replace an existing install.
 
-Needle3 weights (`needle3.cact`, tokenizer) and `libcactus.a` are not in this repository. The signed release APK includes them; upstream weights are at `Cactus-Compute/needle3` on Hugging Face. Without them the app still builds and runs, and `needle_info` reports `present: false`.
+Needle3 weights (`needle3.cact`, tokenizer) and `libcactus.a` are not in this repository. The release APK includes them; upstream weights are at `Cactus-Compute/needle3` on Hugging Face. Without them the app still builds and runs, and `needle_info` reports `present: false`.
 
 ## Limitations
 
