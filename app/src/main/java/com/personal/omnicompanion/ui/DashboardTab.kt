@@ -14,6 +14,10 @@ package com.personal.omnicompanion.ui
  * Terminal (Termux).
  */
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -247,9 +251,17 @@ private fun PermissionsCard(
             }
             Spacer(Modifier.height(12.dp))
             WavyProgress(progress = if (total > 0) granted.toFloat() / total else 0f)
-            if (!complete) {
+            AnimatedVisibility(
+                visible = !complete,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 }
+            ) {
                 Spacer(Modifier.height(12.dp))
-                GhostButton(text = "⚡ Run SuperGrant", onClick = actions.runSuperGrant, emphasis = true)
+                GhostButton(
+                    text = "Run SuperGrant",
+                    icon = OmniIcons.Bolt,
+                    onClick = actions.runSuperGrant,
+                    emphasis = true
+                )
             }
         }
     }

@@ -18,6 +18,7 @@ import com.personal.omnicompanion.core.CryptoPrefs
 import com.personal.omnicompanion.core.DeviceState
 import com.personal.omnicompanion.core.LogBus
 import com.personal.omnicompanion.core.RootBridge
+import com.personal.omnicompanion.core.PermissionRegistry
 import com.personal.omnicompanion.core.RuntimePermissions
 import com.personal.omnicompanion.core.ShizukuBridge
 import com.personal.omnicompanion.core.TermuxBridge
@@ -523,6 +524,7 @@ object HttpServerEngine {
         val (extTotal, extAvail, extOk) = DeviceState.externalStorage()
         val lanIp = DeviceState.lanIp()
         val perms = RuntimePermissions.snapshot(ctx)
+        val (permGranted, permTotal) = PermissionRegistry.grantedCount(ctx)
         return buildJsonObject {
             put("ok", true)
             put("service", "OmniCompanion")
@@ -591,8 +593,8 @@ object HttpServerEngine {
                 put("endpoint", LocalEdgeLlmBridge.cachedEndpoint)
             })
             put("permissions", buildJsonObject {
-                put("granted_count", perms.count { it.value })
-                put("total", perms.size)
+                put("granted_count", permGranted)
+                put("total", permTotal)
                 put("detail", buildJsonObject { perms.forEach { (k, v) -> put(k, v) } })
             })
             put("special_access", buildJsonObject {

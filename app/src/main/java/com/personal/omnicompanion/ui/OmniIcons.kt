@@ -1125,4 +1125,26 @@ object OmniIcons {
     }
     val Unlock: ImageVector get() = _unlock
 
+    // Lightning bolt — SuperGrant / quick-action CTA glyph
+    private val _bolt by lazy {
+        ImageVector.Builder(
+            name = "Bolt",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            monoline {
+                moveTo(13f, 2f)
+                lineTo(5f, 13f)
+                lineTo(11f, 13f)
+                lineTo(10f, 22f)
+                lineTo(19f, 10f)
+                lineTo(13f, 10f)
+                close()
+            }
+        }.build()
+    }
+    val Bolt: ImageVector get() = _bolt
+
 }

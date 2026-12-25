@@ -1,5 +1,9 @@
 package com.personal.omnicompanion.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -165,10 +169,14 @@ private fun PermissionsHeader(state: PermissionsUiState, actions: PermissionsAct
         }
         Spacer(Modifier.height(12.dp))
         WavyProgress(progress = if (state.total > 0) state.granted.toFloat() / state.total else 0f)
-        if (state.granted < state.total) {
+        AnimatedVisibility(
+            visible = state.granted < state.total,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 }
+        ) {
             Spacer(Modifier.height(12.dp))
             GhostButton(
-                text = "⚡ Request Missing Permissions",
+                text = "Request Missing Permissions",
+                icon = OmniIcons.Bolt,
                 onClick = actions.requestRuntime,
                 modifier = Modifier.fillMaxWidth(),
                 emphasis = true
@@ -176,7 +184,8 @@ private fun PermissionsHeader(state: PermissionsUiState, actions: PermissionsAct
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GhostButton(
-                    text = if (running) "Granting…" else "⚡ Run SuperGrant",
+                    text = if (running) "Granting…" else "Run SuperGrant",
+                    icon = OmniIcons.Bolt,
                     onClick = if (running) NoOp else actions.runSuperGrant,
                     modifier = if (running) Modifier.alpha(0.5f) else Modifier,
                     emphasis = true

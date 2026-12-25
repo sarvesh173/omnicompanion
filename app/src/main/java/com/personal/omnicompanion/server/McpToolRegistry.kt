@@ -1,6 +1,7 @@
 package com.personal.omnicompanion.server
 
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -38,6 +39,7 @@ import com.personal.omnicompanion.ai.TorchController
 import com.personal.omnicompanion.core.AppLogEngine
 import com.personal.omnicompanion.core.Constants
 import com.personal.omnicompanion.core.DeviceState
+import com.personal.omnicompanion.core.FakeCall
 import com.personal.omnicompanion.core.PermissionManager
 import com.personal.omnicompanion.core.PermissionRegistry
 import com.personal.omnicompanion.core.Prefs
@@ -371,6 +373,23 @@ object McpToolRegistry {
             ),
             // ---- §12 shell (5) ----
             tool(
+                "root_status", "Root status",
+                "Detect su/Magisk and probe grant.",
+                EMPTY_SCHEMA
+            ),
+            tool(
+                "root_exec", "Root exec",
+                "Run a command via su (root-gated).",
+                """{"type":"object","properties":{"command":{"type":"string"},"timeout_ms":{"type":"integer"}},"required":["command"],"additionalProperties":false}""",
+                destructive = true
+            ),
+            tool(
+                "root_appops_set", "Root appops set",
+                "Set an appops value via root.",
+                """{"type":"object","properties":{"op":{"type":"string"},"value":{"type":"string","enum":["allow","ignore","deny","default"]}},"required":["op","value"],"additionalProperties":false}""",
+                destructive = true
+            ),
+            tool(
                 "shell_exec", "Shell exec",
                 "Run a privileged shell command via Shizuku and return its output.",
                 """{"type":"object","properties":{"command":{"type":"string","description":"Shell command line executed as uid 2000 via Shizuku"},"timeout_ms":{"type":"integer","minimum":1000,"maximum":60000,"default":10000,"description":"Hard timeout; timed-out runs report exit: -2"}},"required":["command"],"additionalProperties":false}""",
@@ -583,6 +602,22 @@ object McpToolRegistry {
                 """{"type":"object","properties":{"title":{"type":"string"},"text":{"type":"string"},"id":{"type":"integer","description":"stable id to replace a previous banner"},"style":{"type":"string","enum":["text","big_text"],"default":"text"}},"required":["title","text"],"additionalProperties":false}"""
             ),
             tool(
+                "notify_custom", "Notify custom",
+                "Raise a big priority heads-up banner with color, timeout, importance and vibration.",
+                """{"type":"object","properties":{"title":{"type":"string"},"text":{"type":"string"},"style":{"type":"string","enum":["text","big_text"],"default":"big_text"},"color":{"type":"integer"},"timeout_ms":{"type":"integer"},"id":{"type":"integer"},"importance":{"type":"string","enum":["high","max"],"default":"high"},"vibrate":{"type":"boolean","default":true}},"required":["title","text"],"additionalProperties":false}"""
+            ),
+            tool(
+                "fake_call_start", "Fake call start",
+                "Simulate an incoming call on this device.",
+                "{\"type\":\"object\",\"properties\":{\"caller_name\":{\"type\":\"string\"},\"caller_number\":{\"type\":\"string\"},\"audio_path_rel\":{\"type\":\"string\"},\"duration_ms\":{\"type\":\"integer\"}},\"required\":[\"caller_name\",\"caller_number\",\"audio_path_rel\"],\"additionalProperties\":false}",
+                destructive = true
+            ),
+            tool(
+                "fake_call_end", "Fake call end",
+                "Disconnect the simulated incoming call.",
+                EMPTY_SCHEMA
+            ),
+            tool(
                 "jobs_set", "Automation job set",
                 "Register a background automation (MCP cron): {\"every_minutes\":N} or {\"daily\":[h,m]} + action (screentime_snapshot | notify | none). Chained exact re-arm; survives reboot.",
                 """{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string","default":"job"},"trigger":{"type":"object","description":"{\"every_minutes\":30} or {\"daily\":[3,0]}"},"action":{"type":"string","enum":["screentime_snapshot","notify","none"]},"payload":{"type":"object","description":"action options: days (snapshot window), title/text (notify)"}},"required":["trigger","action"],"additionalProperties":false}"""
@@ -740,7 +775,10 @@ object McpToolRegistry {
         "tts_speak" -> implTtsSpeak(args)
         "vibrate" -> implVibrate(context, args)
         // shell
-        "shell_exec" -> implShellExec(args)
+        "root_status" -> implRootStatus(context)
+        "root_exec" -> implRootExec(context, args)
+        "root_appops_set" -> implRootAppopsSet(context, args)
+        "shell_exec" -> implShellExec(context, args)
         "termux_run" -> implTermuxRun(context, args)
         "settings_get" -> implSettingsGet(context, args)
         "settings_put" -> implSettingsPut(context, args)
@@ -785,6 +823,9 @@ object McpToolRegistry {
         "dnd_status" -> implDndStatus(context)
         "dnd_request_access" -> { DndController.requestAccess(context); textResult("Settings › Do Not Disturb access opened — the user grants once") }
         "notify_send" -> implNotifySend(context, args)
+        "notify_custom" -> implNotifyCustom(context, args)
+        "fake_call_start" -> implFakeCallStart(context, args)
+        "fake_call_end" -> implFakeCallEnd()
         "jobs_set" -> implJobsSet(context, args)
         "jobs_list" -> textResult(JobEngine.listJson(context).toString())
         "jobs_run_now" -> textResult(JobEngine.runNow(context, requiredString(args, "id")).toString())
@@ -2013,7 +2054,36 @@ object McpToolRegistry {
     // §12 shell
     // ------------------------------------------------------------------ //
 
-    private fun implShellExec(args: JSONObject): McpToolResult {
+    private fun implRootStatus(context: Context): McpToolResult {
+        val st = RootBridge.detect(context, probeGranted = true)
+        val idu = try { RootBridge.exec("id -u").stdout.trim() } catch (_: Throwable) { "" }
+        return textResult(JSONObject()
+            .put("su_path", st.suPath)
+            .put("magisk_app", st.magiskApp)
+            .put("magisk_binary", java.io.File("/data/adb/magisk").exists())
+            .put("granted", st.granted)
+            .put("id_u", idu)
+            .put("auto_enable", try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false })
+            .toString())
+    }
+    private fun implRootExec(context: Context, args: JSONObject): McpToolResult {
+        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
+        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        val command = requiredString(args, "command")
+        val timeoutMs = args.optInt("timeout_ms", 10_000).coerceIn(1_000, 60_000)
+        val r = RootBridge.exec(command, timeoutMs)
+        return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
+    }
+    private fun implRootAppopsSet(context: Context, args: JSONObject): McpToolResult {
+        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
+        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        val op = requiredString(args, "op")
+        val value = requiredString(args, "value")
+        val pkg = context.packageName
+        val r = RootBridge.exec("appops set $pkg $op $value")
+        return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
+    }
+    private fun implShellExec(context: Context, args: JSONObject): McpToolResult {
         val command = requiredString(args, "command")
         val timeoutMs = args.optInt("timeout_ms", 10_000).coerceIn(1_000, 60_000)
 
@@ -2022,7 +2092,8 @@ object McpToolRegistry {
         Thread(
             {
                 try {
-                    holder[0] = shizukuExec(command)
+                    val useRoot = try { Prefs.rootAutoEnable(context) && RootBridge.granted() } catch (_: Throwable) { false }
+                    holder[0] = if (useRoot) RootBridge.exec(command) else shizukuExec(command)
                 } catch (t: Throwable) {
                     holder[0] = t
                 } finally {
@@ -2838,6 +2909,35 @@ object McpToolRegistry {
             style = args.optString("style", "text")
         ).toString()
     )
+
+    private fun implNotifyCustom(context: Context, args: JSONObject): McpToolResult = textResult(
+        NotifySender.send(
+            context,
+            title = requiredString(args, "title"),
+            text = requiredString(args, "text"),
+            id = args.optInt("id", 0),
+            style = args.optString("style", "text"),
+            color = if (args.has("color")) args.getInt("color") else null,
+            timeoutMs = args.optLong("timeout_ms", 0),
+            importance = when (args.optString("importance", "high")) {
+                "max" -> NotificationManager.IMPORTANCE_MAX
+                else -> NotificationManager.IMPORTANCE_HIGH
+            },
+            vibrate = args.optBoolean("vibrate", true)
+        ).toString()
+    )
+
+    private fun implFakeCallStart(context: Context, args: JSONObject): McpToolResult = textResult(
+        FakeCall.start(
+            context,
+            callerName = requiredString(args, "caller_name"),
+            callerNumber = requiredString(args, "caller_number"),
+            audioPathRel = requiredString(args, "audio_path_rel"),
+            durationMs = args.optLong("duration_ms", 30000)
+        ).toString()
+    )
+
+    private fun implFakeCallEnd(): McpToolResult = textResult(FakeCall.end().toString())
 
     private fun implJobsSet(context: Context, args: JSONObject): McpToolResult = textResult(
         JobEngine.set(

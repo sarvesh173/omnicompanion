@@ -450,5 +450,15 @@
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"
             tools:ignore="ExportedContentProvider" />
 
+        <!-- Fake call ConnectionService (self-managed incoming call simulation) -->
+        <service
+            android:name=".service.FakeCallService"
+            android:exported="true"
+            android:permission="android.permission.BIND_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+
     </application>
 </manifest>

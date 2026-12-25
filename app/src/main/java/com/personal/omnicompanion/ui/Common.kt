@@ -197,7 +197,9 @@ fun GhostButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    emphasis: Boolean = false
+    emphasis: Boolean = false,
+    icon: ImageVector? = null,
+    enabled: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -215,6 +217,7 @@ fun GhostButton(
         label = "ghostFill"
     )
     Button(
+        enabled = enabled,
         onClick = { tick(); onClick() },
         modifier = modifier
             .heightIn(min = M3Expressive.TouchTargetMin)
@@ -230,6 +233,15 @@ fun GhostButton(
         interactionSource = interactionSource,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = if (emphasis) M3Expressive.OnAccent else M3Expressive.TextPrimary
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Text(
             text = text,
             color = if (emphasis) M3Expressive.OnAccent else M3Expressive.TextPrimary,

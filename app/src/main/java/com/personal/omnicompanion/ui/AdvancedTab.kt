@@ -182,7 +182,7 @@ private fun LocalEdgeLlmCard(state: AdvancedUiState, actions: AdvancedActions) {
                     text = "Send Prompt",
                     onClick = { if (prompt.isNotBlank()) actions.promptLlm(prompt) }
                 )
-                GhostButton(text = "Boot Daemon", onClick = actions.bootLlm)
+                GhostButton(text = "Start loading", onClick = actions.bootLlm)
             }
         }
     }

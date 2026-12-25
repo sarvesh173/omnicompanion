@@ -6,14 +6,10 @@ import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.personal.omnicompanion.R
 import com.personal.omnicompanion.core.LogBus
 import org.json.JSONObject
 
-/**
- * v6.5.0 — agent → user notification tool (MCP notify_send).
- * "Hey, this is the time." — the agent can raise a local banner.
- * Permission: POST_NOTIFICATIONS (runtime, already declared + in the batch).
- */
 object NotifySender {
 
     const val CHANNEL_AGENT = "omni_agent_messages"
@@ -26,14 +22,21 @@ object NotifySender {
         title: String,
         text: String,
         id: Int,
-        style: String
+        style: String,
+        color: Int? = null,
+        timeoutMs: Long = 0,
+        importance: Int? = null,
+        vibrate: Boolean = true
     ): JSONObject {
+        val headsUp = importance ?: NotificationManager.IMPORTANCE_HIGH
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_AGENT, "Agent messages", NotificationManager.IMPORTANCE_HIGH
-                ).apply { description = "Messages raised by your AI agent via MCP" }
+                NotificationChannel(CHANNEL_AGENT, "Agent messages", headsUp).apply {
+                    description = "Priority heads-up banners raised by your AI agent via MCP"
+                    enableVibration(vibrate)
+                    if (color != null) enableLights(true)
+                }
             )
         }
         if (!notificationsEnabled(ctx)) {
@@ -43,14 +46,24 @@ object NotifySender {
         }
         val notifId = if (id > 0) id else (System.currentTimeMillis() % 100_000).toInt()
         var builder = NotificationCompat.Builder(ctx, CHANNEL_AGENT)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_bridge)
             .setContentTitle(title)
             .setContentText(text)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(
+                if (headsUp >= NotificationManager.IMPORTANCE_MAX)
+                    NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH
+            )
             .setAutoCancel(true)
-        if (style == "big_text") {
-            builder = builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(if (vibrate) longArrayOf(0, 120, 70, 160) else null)
+        if (vibrate) builder = builder.setDefaults(NotificationCompat.DEFAULT_SOUND)
+        if (color != null) builder = builder.setColor(color).setLights(color, 300, 1000)
+        if (timeoutMs > 0) {
+            builder = builder.setShowWhen(true).setUsesChronometer(true)
+            builder = builder.setTimeoutAfter(timeoutMs)
         }
+        builder = builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
         return try {
             NotificationManagerCompat.from(ctx).notify(notifId, builder.build())
             LogBus.log("NotifySender: notification $notifId '$title'")

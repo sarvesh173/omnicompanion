@@ -18,7 +18,7 @@
 
 OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root when the user enables it in the app and Magisk has granted access.
 
-Current version: **6.5.6** (versionCode 26). The phone reports 97 live MCP tools.
+Current version: **6.5.7** (versionCode 27). The phone reports 103 live MCP tools.
 
 ## Screenshots
 
@@ -27,6 +27,15 @@ Current version: **6.5.6** (versionCode 26). The phone reports 97 live MCP tools
   &nbsp;
   <img src="docs/assets/advanced.png" alt="Advanced tab with local LLM and shell" width="300">
 </p>
+
+## What changed in 6.5.7
+
+- Root toolset: `root_status`, `root_exec`, `root_appops_set`, and root-preferring `shell_exec`, gated on in-app Root enablement and Magisk grant; graceful error when root is unavailable.
+- Permission counts unified across dashboard, Permissions tab and `/api/status` using the aggregate registry count (runtime permissions plus special access).
+- Faster first frame: heavy state computation no longer blocks initial composition; existing refresh loop populates it.
+- High-priority heads-up notifications with customizable color, timeout and importance; `notify_custom` tool exposes the options.
+- On-device simulated incoming call via `ConnectionService` (`fake_call_start` / `fake_call_end`) with caller name, number and optional pre-recorded audio; no network call is placed.
+- Emoji-free vector icon pass and "Start loading" label in Advanced.
 
 ## What changed in 6.5.5
 

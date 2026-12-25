@@ -279,12 +279,47 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AppScreen() {
         var currentTab by remember { mutableIntStateOf(0) }
-        var dashboard by remember { mutableStateOf(computeDashboardState()) }
+        val initialTotal = PermissionRegistry.runtimeBatch.size + PermissionRegistry.SPECIAL_ACCESS_COUNT
+        var dashboard by remember {
+            mutableStateOf(
+                DashboardUiState(
+                    serverRunning = HttpServerEngine.running,
+                    port = Constants.SERVER_PORT,
+                    permissionsGranted = 0,
+                    permissionsTotal = initialTotal,
+                    adminActive = false,
+                    a11yConnected = false,
+                    imeEnabled = false,
+                    shizukuReady = false,
+                    termuxReady = false,
+                    torchOn = false,
+                    deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
+                )
+            )
+        }
         var permissions by remember {
-            mutableStateOf(computePermissionsState(false, null))
+            mutableStateOf(
+                PermissionsUiState(
+                    granted = 0,
+                    total = initialTotal,
+                    categories = emptyList(),
+                    specialAccess = emptyList()
+                )
+            )
         }
         var advanced by remember {
-            mutableStateOf(computeAdvancedState(null, null))
+            mutableStateOf(
+                AdvancedUiState(
+                    llmState = "UNKNOWN",
+                    llmEndpoint = null,
+                    lastLlmReply = null,
+                    transportState = "DISCONNECTED",
+                    transportTier = "No active tier",
+                    transportUrl = null,
+                    termuxReady = false,
+                    shizukuAlive = false
+                )
+            )
         }
         var superGrantRunning by remember { mutableStateOf(false) }
         var shellBusy by remember { mutableStateOf(false) }
@@ -813,8 +848,8 @@ class MainActivity : ComponentActivity() {
         DashboardUiState(
             serverRunning = HttpServerEngine.running,
             port = Constants.SERVER_PORT,
-            permissionsGranted = runCatching { RuntimePermissions.grantedCount(this) }.getOrDefault(0),
-            permissionsTotal = runCatching { RuntimePermissions.required().size }.getOrDefault(0),
+            permissionsGranted = runCatching { PermissionRegistry.grantedCount(this).first }.getOrDefault(0),
+            permissionsTotal = runCatching { PermissionRegistry.grantedCount(this).second }.getOrDefault(0),
             adminActive = runCatching { DeviceAdminManager.isActive(this) }.getOrDefault(false),
             a11yConnected = runCatching { AutomationAccessibilityService.connected() }.getOrDefault(false),
             imeEnabled = CompanionInputMethodService.enabled(this),
@@ -853,12 +888,13 @@ class MainActivity : ComponentActivity() {
         lastSuperGrantResult: String?
     ): PermissionsUiState = try {
         val batch = PermissionRegistry.runtimeBatch
+        val (aggregateGranted, aggregateTotal) = PermissionRegistry.grantedCount(this)
         val specialRows = PermissionRegistry.specialAccessItems(this)
             .map { SpecialAccessRow(it.id, it.label, it.granted) } +
                 SpecialAccessRow("shizuku", "Shizuku Bridge", ShizukuBridge.permissionGranted())
         PermissionsUiState(
-            granted = batch.count { PermissionRegistry.granted(this, it) },
-            total = batch.size,
+            granted = aggregateGranted,
+            total = aggregateTotal,
             superGrantRunning = superGrantRunning,
             lastSuperGrantResult = lastSuperGrantResult,
             categories = buildCategories(batch),

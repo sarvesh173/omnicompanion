@@ -15,8 +15,8 @@ android {
         applicationId = "com.personal.omnicompanion"
         minSdk = 28
         targetSdk = 35
-        versionCode = 26
-        versionName = "6.5.6"
+        versionCode = 27
+        versionName = "6.5.7"
 
         ndk {
             abiFilters += "arm64-v8a"
