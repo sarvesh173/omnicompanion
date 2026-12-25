@@ -73,7 +73,7 @@ import kotlinx.serialization.json.put
 import kotlin.coroutines.resume
 
 /**
- * Embedded Ktor (CIO) HTTP + MCP server. Binds 0.0.0.0:8788 (Constants.SERVER_PORT) and serves the
+ * Embedded Ktor (CIO) HTTP + MCP server. Binds 0.0.0.0:<per-device port> (Prefs.serverPort) and serves the
  * REST automation API, the JSON-RPC 2.0 /mcp endpoint (Streamable HTTP) and a
  * WebSocket live log stream.
  */

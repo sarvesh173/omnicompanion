@@ -422,7 +422,7 @@ class MainActivity : ComponentActivity() {
                         appResumed = true
                         refreshAll()
                         maybeAutoRequestPermissions()
-                        if (!fgsStarted && !HttpServerEngine.running) {
+                        if (!fgsStarted && !HttpServerEngine.running && Prefs.autoStartEnabled(this@MainActivity)) {
                             fgsStarted = true
                             try {
                                 CompanionForegroundService.start(this@MainActivity)

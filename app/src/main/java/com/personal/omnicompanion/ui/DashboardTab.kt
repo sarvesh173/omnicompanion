@@ -232,7 +232,7 @@ private fun PermissionsCard(
 ) {
     val granted = state.permissionsGranted
     val total = state.permissionsTotal
-    val complete = granted >= total
+    val complete = total > 0 && granted >= total
     Card(
         shape = M3Expressive.CardShape,
         colors = CardDefaults.cardColors(containerColor = M3Expressive.SurfaceCard),

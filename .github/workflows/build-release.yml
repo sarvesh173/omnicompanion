@@ -28,6 +28,8 @@ jobs:
           test -f "$apk" || { echo "missing $apk"; ls -R releases || true; exit 1; }
           mkdir -p out
           cp "$apk" "out/OmniCompanion-${tag}.apk"
+          src="releases/OmniCompanion-source-${tag}.zip"
+          if [ -f "$src" ]; then cp "$src" "out/OmniCompanion-source-${tag}.zip"; fi
           ls -lh out/
           sha256sum out/*
       - name: Delete old unsigned assets on target release
@@ -51,7 +53,9 @@ jobs:
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: ${{ inputs.tag || github.ref_name }}
-          files: out/OmniCompanion-${{ inputs.tag || github.ref_name }}.apk
+          files: |
+            out/OmniCompanion-${{ inputs.tag || github.ref_name }}.apk
+            out/OmniCompanion-source-${{ inputs.tag || github.ref_name }}.zip
           body: |
             Signed APK (simple name). Installs in-place over v6.5.x (same certificate).
             Do not use the unsigned CI artifact if present.

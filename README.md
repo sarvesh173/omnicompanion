@@ -19,7 +19,7 @@ Only install builds from this repository's [Releases](https://github.com/sarvesh
 
 <p align="center">
   An on-device Android automation bridge for AI agents and developers.<br>
-  MCP over HTTP on port 8788, REST, Shizuku shell, Termux bridge, accessibility gestures, and a virtual IME.
+  MCP over HTTP on a per-device port, REST, Shizuku shell, Termux bridge, accessibility gestures, and a virtual IME.
 </p>
 
 <p align="center">
@@ -98,9 +98,10 @@ Current version: **6.5.11** (versionCode 31). The phone reports 107 live MCP too
 ### Connect an agent
 
 ```bash
-adb forward tcp:8788 tcp:8788
-curl http://127.0.0.1:8788/api/status
-curl -s -X POST http://127.0.0.1:8788/mcp \
+PORT=$(curl -s http://127.0.0.1:8788/api/status | grep -o '"port":[0-9]*' | grep -o '[0-9]*')  # first run only — port is per-device, shown in the app
+adb forward tcp:$PORT tcp:$PORT
+curl http://127.0.0.1:$PORT/api/status
+curl -s -X POST http://127.0.0.1:$PORT/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
@@ -128,7 +129,7 @@ On the same LAN or over Tailscale, replace `127.0.0.1` with the phone address sh
 
 ## Architecture
 
-- `server/` — Ktor HTTP server (`:8788`), MCP registry and dispatch, screenshot manager.
+- `server/` — Ktor HTTP server (per-device port, stored in prefs), MCP registry and dispatch, screenshot manager.
 - `service/` — foreground service, accessibility service, IME service, notification listener.
 - `core/` — permissions, Shizuku bridge, root bridge, device state, encrypted prefs.
 - `ai/` — local edge bridge (intent rules first, then the on-device model when an endpoint is live).
@@ -155,7 +156,7 @@ Needle3 weights (`needle3.cact`, tokenizer) and `libcactus.a` are not in this re
 
 - `local_llm_prompt` still needs a live HTTP endpoint. The JNI path (`needle_complete_jni`) runs in-process but Needle3 is a tool-calling model, so plain chat prompts return an empty call envelope.
 - Shizuku and Termux tools only work after their separate grants. Root tools only work after the user enables root in the app and Magisk grants access.
-- The HTTP API has no authentication. Do not expose port 8788 beyond your own LAN, USB forward, or Tailscale.
+- The HTTP API has no authentication. Do not expose the server port beyond your own LAN, USB forward, or Tailscale.
 
 ## License
 
