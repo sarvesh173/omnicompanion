@@ -1003,7 +1003,7 @@ object McpToolRegistry {
             "server",
             JSONObject()
                 .put("running", HttpServerEngine.running)
-                .put("port", Constants.SERVER_PORT)
+                .put("port", HttpServerEngine.port(context))
                 .put("started_at_ms", HttpServerEngine.startedAtWallMs)
                 .put(
                     "uptime_ms",
@@ -2855,7 +2855,7 @@ object McpToolRegistry {
     }
 
     private fun implBridgeInfo(context: Context): McpToolResult {
-        val port = Constants.SERVER_PORT
+        val port = HttpServerEngine.port(context)
         val iso = if (HttpServerEngine.running && HttpServerEngine.startedAtWallMs > 0) {
             SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
                 .format(Date(HttpServerEngine.startedAtWallMs))

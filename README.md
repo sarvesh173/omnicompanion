@@ -1,17 +1,13 @@
 > [!WARNING]
-> **Installation note — direct installs are blocked by Play Protect on some devices.** OmniCompanion requests sensitive permissions (accessibility, device admin, overlay, usage access, and similar), so Google Play Protect may show "App blocked to protect your device" and refuse the install. This is expected for an app distributed outside the Play Store.
+> **Installation note — you must turn off Play Protect to install this app.** OmniCompanion requests sensitive permissions (accessibility, device admin, overlay, usage access, and similar), so Google Play Protect blocks the install with "App blocked to protect your device". There is no "Install anyway" option for this app — turning off the scan is required. This is expected for an app distributed outside the Play Store.
 
 ### How to install
 
-**Option A (recommended) — allow this one install:**
-1. Open the APK. When Play Protect blocks it, tap **More details**.
-2. Tap **Install anyway**.
-
-**Option B — turn off the scan for sideloaded apps:**
 1. Open the **Google Play Store** app and tap your **profile icon** (top right).
 2. Tap **Play Protect** → **Settings** (gear icon).
-3. Turn off **Scan apps with Play Protect**, then install the APK.
-4. **Turn it back on afterwards** — leaving it off removes protection against genuinely harmful apps.
+3. Turn off **Scan apps with Play Protect**.
+4. Open the downloaded APK and install it.
+5. **Turn "Scan apps with Play Protect" back on afterwards** — leaving it off removes protection against genuinely harmful apps.
 
 Only install builds from this repository's [Releases](https://github.com/sarvesh173/omnicompanion/releases).
 
@@ -35,7 +31,13 @@ Only install builds from this repository's [Releases](https://github.com/sarvesh
 
 OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root when the user enables it in the app and Magisk has granted access.
 
-Current version: **6.5.9** (versionCode 29). The phone reports 107 live MCP tools.
+Current version: **6.5.11** (versionCode 31). The phone reports 107 live MCP tools.
+
+## What changed in 6.5.11
+
+- Per-device server port (stored once per install) — multiple phones on one Tailscale network no longer collide.
+- Auto-start is OFF by default: the service no longer resurrects unattended; dashboard has Start loading / Stop service + Auto-start toggle. Jobs/alarms still re-arm on boot.
+- New bridge launcher mark; SuperGrant runs full root (su) pass when root is enabled, else Shizuku.
 
 ## What changed in 6.5.9
 

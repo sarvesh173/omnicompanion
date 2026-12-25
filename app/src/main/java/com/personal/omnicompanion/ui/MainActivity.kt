@@ -284,7 +284,7 @@ class MainActivity : ComponentActivity() {
             mutableStateOf(
                 DashboardUiState(
                     serverRunning = HttpServerEngine.running,
-                    port = Constants.SERVER_PORT,
+                    port = HttpServerEngine.port(this),
                     permissionsGranted = 0,
                     permissionsTotal = initialTotal,
                     adminActive = false,
@@ -293,7 +293,8 @@ class MainActivity : ComponentActivity() {
                     shizukuReady = false,
                     termuxReady = false,
                     torchOn = false,
-                    deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
+                    deviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
+                    autoStartEnabled = Prefs.autoStartEnabled(this)
                 )
             )
         }
@@ -520,7 +521,7 @@ class MainActivity : ComponentActivity() {
             copyAdbForward = {
                 clipboard.setText(
                     AnnotatedString(
-                        "adb forward tcp:${Constants.SERVER_PORT} tcp:${Constants.SERVER_PORT}"
+                        "adb forward tcp:${HttpServerEngine.port(this)} tcp:${HttpServerEngine.port(this)}"
                     )
                 )
                 toast("Copied")
@@ -602,7 +603,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             },
-            refresh = refreshAll
+            refresh = refreshAll,
+            toggleStopService = {
+                if (HttpServerEngine.running) {
+                    CompanionForegroundService.stop(this)
+                    fgsStarted = false
+                    toast("Service stopping — port ${HttpServerEngine.port(this)} will close")
+                } else {
+                    CompanionForegroundService.start(this)
+                    fgsStarted = true
+                    toast("Service starting on port ${HttpServerEngine.port(this)}")
+                }
+                scope.launch(Dispatchers.Default) {
+                    kotlinx.coroutines.delay(600)
+                    val d = computeDashboardState()
+                    runOnUiThread { dashboard = d }
+                }
+            },
+            toggleAutoStart = {
+                val nowOff = !Prefs.autoStartEnabled(this)
+                Prefs.setAutoStartEnabled(this, nowOff)
+                toast(if (nowOff) "Auto-start ON — service will relaunch on boot" else "Auto-start OFF — service starts only when you tap Start")
+                refreshAll()
+            }
         )
 
         // ---- Permissions actions (ui/PermissionsTab.kt contract) ----
@@ -847,7 +870,7 @@ class MainActivity : ComponentActivity() {
     private fun computeDashboardState(): DashboardUiState = try {
         DashboardUiState(
             serverRunning = HttpServerEngine.running,
-            port = Constants.SERVER_PORT,
+            port = HttpServerEngine.port(this),
             permissionsGranted = runCatching { PermissionRegistry.grantedCount(this).first }.getOrDefault(0),
             permissionsTotal = runCatching { PermissionRegistry.grantedCount(this).second }.getOrDefault(0),
             adminActive = runCatching { DeviceAdminManager.isActive(this) }.getOrDefault(false),
@@ -861,13 +884,14 @@ class MainActivity : ComponentActivity() {
             shizukuRootMode = shizukuRootModeCached(),
             rootReady = runCatching {
                 Prefs.rootAutoEnable(this) && RootBridge.detect(this, probeGranted = false).suPath != null
-            }.getOrDefault(false) // cached detect only; no su exec on dashboard refresh
+            }.getOrDefault(false), // cached detect only; no su exec on dashboard refresh
+            autoStartEnabled = runCatching { Prefs.autoStartEnabled(this) }.getOrDefault(false)
         )
     } catch (t: Throwable) {
         AppLogEngine.error("SYS", "computeDashboardState failed: ${t.javaClass.simpleName}: ${t.message}")
         DashboardUiState(
             serverRunning = HttpServerEngine.running,
-            port = Constants.SERVER_PORT,
+            port = HttpServerEngine.port(this),
             permissionsGranted = 0,
             permissionsTotal = 0,
             adminActive = false,
@@ -878,7 +902,8 @@ class MainActivity : ComponentActivity() {
             torchOn = false,
             deviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
             shizukuRootMode = false,
-            rootReady = false
+            rootReady = false,
+            autoStartEnabled = false
         )
     }
 

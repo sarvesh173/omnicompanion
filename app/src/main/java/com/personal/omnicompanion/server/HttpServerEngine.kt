@@ -19,6 +19,7 @@ import com.personal.omnicompanion.core.DeviceState
 import com.personal.omnicompanion.core.LogBus
 import com.personal.omnicompanion.core.RootBridge
 import com.personal.omnicompanion.core.PermissionRegistry
+import com.personal.omnicompanion.core.Prefs
 import com.personal.omnicompanion.core.RuntimePermissions
 import com.personal.omnicompanion.core.ShizukuBridge
 import com.personal.omnicompanion.core.TermuxBridge
@@ -78,6 +79,16 @@ import kotlin.coroutines.resume
  */
 object HttpServerEngine {
 
+    /** Live bind port: per-device stored port, created once per install. */
+    fun port(ctx: Context): Int {
+        val stored = Prefs.serverPort(ctx)
+        if (stored in 1024..65535) return stored
+        val chosen = (20000..29999).random()
+        Prefs.setServerPort(ctx, chosen)
+        return chosen
+    }
+
+    /** Legacy name kept for internal call sites; prefer port(ctx). */
     const val PORT = Constants.SERVER_PORT
 
     @Volatile
@@ -99,7 +110,8 @@ object HttpServerEngine {
         if (running) return
         val appCtx = context.applicationContext
         try {
-            engine = embeddedServer(CIO, host = "0.0.0.0", port = PORT) {
+            val bindPort = port(appCtx)
+            engine = embeddedServer(CIO, host = "0.0.0.0", port = bindPort) {
                 install(WebSockets)
                 install(CORS) {
                     anyHost()
@@ -121,7 +133,7 @@ object HttpServerEngine {
                 }
 
                 routing {
-                    get("/") { call.respondText(landingPage(), ContentType.Text.Html) }
+                    get("/") { call.respondText(landingPage(appCtx), ContentType.Text.Html) }
                     get("/health") {
                         call.respond(buildJsonObject { put("ok", true) })
                     }
@@ -279,10 +291,10 @@ object HttpServerEngine {
                         call.respondText(
                             org.json.JSONObject()
                                 .put("transport", "streamable-http")
-                                .put("endpoint", "http://127.0.0.1:$PORT/mcp")
+                                .put("endpoint", "http://127.0.0.1:${port(appCtx)}/mcp")
                                 .put("protocolVersion", Constants.PROTOCOL_VERSION)
                                 .put("toolCount", McpToolRegistry.listTools().length())
-                                .put("adbForward", "adb forward tcp:$PORT tcp:$PORT")
+                                .put("adbForward", "adb forward tcp:${port(appCtx)} tcp:${port(appCtx)}")
                                 .toString(),
                             ContentType.Application.Json
                         )
@@ -323,7 +335,7 @@ object HttpServerEngine {
             engine?.start(wait = false)
             running = true
             startedAtWallMs = System.currentTimeMillis()
-            LogBus.log("HTTP+MCP server listening on 0.0.0.0:${PORT}")
+            LogBus.log("HTTP+MCP server listening on 0.0.0.0:$bindPort")
         } catch (t: Throwable) {
             running = false
             LogBus.log("Server start failed: ${t.javaClass.simpleName}: ${t.message}")
@@ -531,7 +543,7 @@ object HttpServerEngine {
             put("version", BuildConfig.VERSION_NAME)
             put("server_uptime_ms", if (running) System.currentTimeMillis() - startedAtWallMs else 0)
             put("device_uptime_ms", SystemClock.elapsedRealtime())
-            put("endpoint", "http://$lanIp:$PORT")
+            put("endpoint", "http://$lanIp:${port(ctx)}")
             put("device", buildJsonObject {
                 put("manufacturer", Build.MANUFACTURER)
                 put("model", Build.MODEL)
@@ -547,7 +559,7 @@ object HttpServerEngine {
                 put("type", DeviceState.networkType(ctx))
                 put("wifi_ssid", DeviceState.wifiSsid(ctx))
                 put("lan_ip", lanIp)
-                put("port", PORT)
+                put("port", port(ctx))
             })
             put("memory", buildJsonObject {
                 put("total_mb", ramTotal / 1048576)
@@ -674,7 +686,8 @@ object HttpServerEngine {
     // Landing page
     // ------------------------------------------------------------------ //
 
-    private fun landingPage(): String {
+    private fun landingPage(ctx: Context): String {
+        val PORT = port(ctx)
         val ip = DeviceState.lanIp()
         return """
         <!DOCTYPE html>

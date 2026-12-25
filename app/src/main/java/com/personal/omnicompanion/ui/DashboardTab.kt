@@ -17,6 +17,8 @@ package com.personal.omnicompanion.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,7 +61,8 @@ data class DashboardUiState(
     val network: String? = null,
     val deviceName: String = "",
     val shizukuRootMode: Boolean = false,
-    val rootReady: Boolean = false
+    val rootReady: Boolean = false,
+    val autoStartEnabled: Boolean = false
 )
 
 /** Dashboard user intents — clipboard copy, SuperGrant, deep links, dock actions. */
@@ -76,7 +79,9 @@ data class DashboardActions(
     val takeScreenshot: () -> Unit,
     val lockScreen: () -> Unit,
     val fixAnimations: () -> Unit,
-    val refresh: () -> Unit
+    val refresh: () -> Unit,
+    val toggleStopService: () -> Unit = {},
+    val toggleAutoStart: () -> Unit = {}
 )
 
 @Composable
@@ -165,6 +170,8 @@ private fun HeroCard(
                     fontWeight = M3Expressive.WeightHeader,
                     letterSpacing = M3Expressive.TrackHeader,
                     color = M3Expressive.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 StatusBadge(
@@ -196,6 +203,22 @@ private fun HeroCard(
                     color = M3Expressive.TextSecondary
                 )
             }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GhostButton(
+                    text = if (state.serverRunning) "Stop service" else "Start loading",
+                    icon = if (state.serverRunning) OmniIcons.Stop else OmniIcons.Play,
+                    onClick = actions.toggleStopService,
+                    emphasis = true,
+                    modifier = Modifier.weight(1f)
+                )
+                GhostButton(
+                    text = if (state.autoStartEnabled) "Auto-start: ON" else "Auto-start: OFF",
+                    icon = OmniIcons.Power,
+                    onClick = actions.toggleAutoStart,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -217,7 +240,7 @@ private fun PermissionsCard(
             .fillMaxWidth()
             .border(M3Expressive.BorderWidth, GlassHairlineBrush, M3Expressive.CardShape)
     ) {
-        Column(Modifier.padding(M3Expressive.CardInnerPadding)) {
+        Column(Modifier.padding(M3Expressive.CardInnerPadding).animateContentSize(tween(220))) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()

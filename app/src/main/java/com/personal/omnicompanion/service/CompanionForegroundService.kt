@@ -15,6 +15,7 @@ import com.personal.omnicompanion.R
 import com.personal.omnicompanion.ai.LocalEdgeLlmBridge
 import com.personal.omnicompanion.ai.TorchController
 import com.personal.omnicompanion.core.AppLogEngine
+import com.personal.omnicompanion.core.Prefs
 import com.personal.omnicompanion.network.TransportFailoverManager
 import com.personal.omnicompanion.server.HttpServerEngine
 import com.personal.omnicompanion.ui.MainActivity
@@ -55,7 +56,7 @@ class CompanionForegroundService : Service() {
         runSafely("startup-log") {
             AppLogEngine.info(
                 "FGS",
-                "CompanionForegroundService created — LAN server on :${HttpServerEngine.PORT}" +
+                "CompanionForegroundService created — LAN server on :${HttpServerEngine.port(this)}" +
                         if (TransportFailoverManager.instance != null) ", transport engine dialing" else ""
             )
         }
@@ -94,7 +95,8 @@ class CompanionForegroundService : Service() {
         }
         // Re-arm the wake lock every command (safety against expiry).
         holdWakeLock()
-        return START_STICKY
+        // Auto-start OFF (default): never resurrect after kill — user stopped it on purpose.
+        return if (try { Prefs.autoStartEnabled(this) } catch (_: Throwable) { false }) START_STICKY else START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -196,7 +198,7 @@ class CompanionForegroundService : Service() {
                 getString(R.string.notif_ws_connecting)
             else -> getString(R.string.notif_text)
         } + (if (tierInfo.isNotBlank()) " · $tierInfo" else "") +
-                " · " + getString(R.string.notif_lan_suffix, HttpServerEngine.PORT)
+                " · " + getString(R.string.notif_lan_suffix, HttpServerEngine.port(this))
         return Notification.Builder(this, OmniApp.CHANNEL_BRIDGE)
             .setSmallIcon(R.drawable.ic_stat_bridge)
             .setContentTitle(getString(R.string.notif_title))

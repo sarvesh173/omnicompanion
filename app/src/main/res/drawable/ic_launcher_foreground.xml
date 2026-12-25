@@ -1,23 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!--
-      OmniInstrument launcher mark: a signal ring with a live dot seated on
-      the ring at 3 o'clock — a live indicator on a dial. Both paths render
-      in the monochrome (themed) adaptive-icon layer as well.
-      Total mark fits the 66dp adaptive-icon safe zone.
-    -->
-    <path
-        android:pathData="M33,54 a21,21 0 1,0 42,0 a21,21 0 1,0 -42,0 z"
-        android:strokeColor="#FF5C00"
-        android:strokeWidth="4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M69.5,54 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 z"
-        android:fillColor="#FF5C00" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- OmniCompanion bridge mark: double-arc bridge + live node (logo-design concept1, in safe zone). -->
+    <path android:pathData="M33,54 Q44,34 54,54 Q64,74 79,54"
+        android:strokeColor="#FF5C00" android:strokeWidth="4" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M82,48 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 z" android:fillColor="#FF5C00"/>
 </vector>

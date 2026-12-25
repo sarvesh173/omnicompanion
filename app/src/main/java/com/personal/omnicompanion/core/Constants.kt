@@ -10,9 +10,11 @@ package com.personal.omnicompanion.core
 object Constants {
 
     /** Human-visible app version (must match build.gradle.kts versionName). */
-    const val APP_VERSION = "6.5.9"
+    const val APP_VERSION = "6.5.11"
 
-    /** Local HTTP/MCP server port (was 5000 in v4.0). */
+    /** Fallback port only. The live port is per-device (Prefs.serverPort,
+     *  stable per install) so multiple phones on one Tailscale network
+     *  never collide. See HttpServerEngine.port(). */
     const val SERVER_PORT = 8788
 
     /** This application's package name. */

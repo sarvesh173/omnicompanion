@@ -52,6 +52,10 @@ class BootReceiver : BroadcastReceiver() {
             }.start()
         }
 
+        if (!try { Prefs.autoStartEnabled(context) } catch (_: Throwable) { false }) {
+            LogBus.log("BootReceiver fired: $action — auto-start OFF, jobs/alarms re-armed only, service stays stopped")
+            return
+        }
         LogBus.log("BootReceiver fired: $action — relaunching bridge service")
         try {
             CompanionForegroundService.start(context)

@@ -13,6 +13,8 @@ object Prefs {
 
     private const val KEY_BATCH_PROMPTED = "batch_permissions_prompted"
     private const val KEY_ROOT_AUTO_ENABLE = "root_auto_enable"
+    private const val KEY_SERVER_PORT = "server_port"
+    private const val KEY_AUTO_START = "auto_start_enabled"
 
     private fun store(ctx: Context) =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -32,5 +34,20 @@ object Prefs {
 
     fun setRootAutoEnable(ctx: Context, enabled: Boolean) {
         store(ctx).edit().putBoolean(KEY_ROOT_AUTO_ENABLE, enabled).commit()
+    }
+
+    /** Per-device server port (0 = unset). Stable across restarts for this install. */
+    fun serverPort(ctx: Context): Int = store(ctx).getInt(KEY_SERVER_PORT, 0)
+
+    fun setServerPort(ctx: Context, port: Int) {
+        store(ctx).edit().putInt(KEY_SERVER_PORT, port).commit()
+    }
+
+    /** Auto-launch on boot/update. Default OFF — service never resurrects unattended. */
+    fun autoStartEnabled(ctx: Context): Boolean =
+        store(ctx).getBoolean(KEY_AUTO_START, false)
+
+    fun setAutoStartEnabled(ctx: Context, enabled: Boolean) {
+        store(ctx).edit().putBoolean(KEY_AUTO_START, enabled).commit()
     }
 }
