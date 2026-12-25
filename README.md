@@ -18,7 +18,16 @@
 
 OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root when the user enables it in the app and Magisk has granted access.
 
-Current version: **6.5.7** (versionCode 27). The phone reports 103 live MCP tools.
+Current version: **6.5.8** (versionCode 28). The phone reports 107 live MCP tools.
+
+## What changed in 6.5.8
+
+- Keyboard auto-swap fixed: SuperGrant no longer runs `ime set`; the virtual IME is only enabled, and switching is an explicit opt-in.
+- Permissions tab: every row shows an explicit Grant affordance and an "Unlocks N tools" hint for the main runtime permissions.
+- Home-screen widget: OmniCompanion widget (4x2) shows permission status and opens the app.
+- Root tools expanded for rooted phones: `root_appops_get`, `root_pm_install`, `root_reboot`, `root_selinux` (all gated; graceful error without root).
+- Health status now returns a truthful structured result (available, package present, granted/missing sets, next step).
+- `notify_custom` accepts hex string colors like `#FF5C00` as well as integers; heads-up channel refreshed to high importance.
 
 ## Screenshots
 

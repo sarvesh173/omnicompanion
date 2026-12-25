@@ -71,7 +71,9 @@ data class PermissionRow(
     val name: String,
     val granted: Boolean,
     val special: Boolean = false,
-    val permission: String = ""
+    val permission: String = "",
+    val toolsUnlocked: Int = 0,
+    val hint: String = ""
 )
 
 /** A manifest category from PERMISSIONS_MATRIX.md §1 (Location, Telephony, Storage, …). */
@@ -302,35 +304,53 @@ private fun PermissionRowItem(row: PermissionRow, onRequest: (String) -> Unit) {
             ) { tick(); onRequest(row.permission.ifEmpty { row.name }) },
         verticalAlignment = Alignment.CenterVertically
     ) {
+    Column(Modifier.weight(1f)) {
         Text(
             text = row.name,
             fontSize = M3Expressive.FontMono,
             fontFamily = FontFamily.Monospace,
             color = if (row.granted) M3Expressive.TextSecondary else M3Expressive.TextPrimary,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.width(8.dp))
-        StatusBadge(
-            text = when {
-                row.granted -> "GRANTED"
-                row.special -> "SPECIAL"
-                else -> "DENIED"
-            },
-            state = when {
-                row.granted -> BadgeState.GRANTED
-                row.special -> BadgeState.PENDING
-                else -> BadgeState.OFF
-            }
-        )
+        if (row.toolsUnlocked > 0) {
+            Text(
+                text = "Unlocks ${row.toolsUnlocked} tools",
+                fontSize = M3Expressive.FontSubtext,
+                color = M3Expressive.TextTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+    Spacer(Modifier.width(8.dp))
+    StatusBadge(
+        text = when {
+            row.granted -> "GRANTED"
+            row.special -> "SPECIAL"
+            else -> "DENIED"
+        },
+        state = when {
+            row.granted -> BadgeState.GRANTED
+            row.special -> BadgeState.PENDING
+            else -> BadgeState.OFF
+        }
+    )
+    if (!row.granted) {
         Spacer(Modifier.width(4.dp))
-        Icon(
-            imageVector = OmniIcons.ChevronRight,
-            contentDescription = "Ask for ${row.name}",
-            tint = M3Expressive.TextTertiary,
-            modifier = Modifier.size(16.dp)
+        Text(
+            text = "Grant →",
+            fontSize = M3Expressive.FontSubtext,
+            color = M3Expressive.StatusActive
         )
+    }
+    Spacer(Modifier.width(4.dp))
+    Icon(
+        imageVector = OmniIcons.ChevronRight,
+        contentDescription = "Ask for ${row.name}",
+        tint = M3Expressive.TextTertiary,
+        modifier = Modifier.size(16.dp)
+    )
     }
 }
 

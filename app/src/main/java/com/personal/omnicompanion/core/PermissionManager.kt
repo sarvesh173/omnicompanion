@@ -73,10 +73,6 @@ object PermissionManager {
             "ime enable com.personal.omnicompanion/.service.CompanionInputMethodService"
         ),
         SpecialCommand(
-            "ime set (optional follow-up)",
-            "ime set com.personal.omnicompanion/.service.CompanionInputMethodService"
-        ),
-        SpecialCommand(
             "device admin activation",
             "dpm set-active-admin com.personal.omnicompanion/.receiver.CompanionDeviceAdminReceiver"
         ),
@@ -181,7 +177,7 @@ object PermissionManager {
             } else {
                 AppLogEngine.info(
                     "PERM",
-                    "Runtime batch dialog: requesting ${pending.size}/${PermissionRegistry.mainBatch.size} permissions"
+                    "Runtime batch dialog: requesting " + pending.size + "/" + PermissionRegistry.mainBatch.size + " permissions"
                 )
                 launcher.launch(pending.toTypedArray())
             }
@@ -258,5 +254,21 @@ object PermissionManager {
         val summary = "$granted/$total granted"
         step("SuperGrant finished — $summary")
         summary
+    }
+
+    /**
+     * Explicit opt-in: switch the active IME to OmniCompanion's virtual
+     * keyboard. Only call from an explicit user action — never during
+     * SuperGrant, since that would hijack the user's keyboard.
+     */
+    fun setCompanionIme(ctx: Context): String {
+        val command = "ime set com.personal.omnicompanion/.service.CompanionInputMethodService"
+        val rootReady = try { Prefs.rootAutoEnable(ctx) && RootBridge.granted() } catch (_: Throwable) { false }
+        return try {
+            val result = if (rootReady) RootBridge.exec(command) else ShizukuBridge.exec(command)
+            "ime set exit ${result.exitCode}"
+        } catch (t: Throwable) {
+            "ime set failed: ${t.message}"
+        }
     }
 }

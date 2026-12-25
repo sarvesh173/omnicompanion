@@ -440,6 +440,18 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Home-screen AppWidget -->
+        <receiver
+            android:name=".widget.OmniWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/omni_widget_info" />
+        </receiver>
+
         <!-- Shizuku Content Provider -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

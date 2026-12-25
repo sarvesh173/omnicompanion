@@ -914,6 +914,11 @@ class MainActivity : ComponentActivity() {
 
     /** Runtime-batch rows grouped per PERMISSIONS_MATRIX.md §1 categories. */
     private fun buildCategories(batch: List<String>): List<PermissionCategory> {
+        val toolCounts = mapOf(
+            "CAMERA" to 4,
+            "RECORD_AUDIO" to 1,
+            "POST_NOTIFICATIONS" to 3
+        )
         val categories = linkedMapOf(
             "Location" to listOf(
                 "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION"
@@ -944,13 +949,14 @@ class MainActivity : ComponentActivity() {
         val declared = batch.map { it.substringAfterLast('.') }
         return categories.mapNotNull { (title, members) ->
             val rows = members.filter { declared.contains(it) }
-                .map {
-                    PermissionRow(
-                        name = it,
-                        granted = PermissionRegistry.granted(this, "android.permission.$it"),
-                        permission = "android.permission.$it"
-                    )
-                }
+                            .map {
+                                PermissionRow(
+                                    name = it,
+                                    granted = PermissionRegistry.granted(this, "android.permission.$it"),
+                                    permission = "android.permission.$it",
+                                    toolsUnlocked = toolCounts[it] ?: 0
+                                )
+                            }
             if (rows.isEmpty()) null else PermissionCategory(title, null, rows)
         }
     }

@@ -12,7 +12,9 @@ import org.json.JSONObject
 
 object NotifySender {
 
-    const val CHANNEL_AGENT = "omni_agent_messages"
+    // v658: fresh channel id so HIGH importance applies on installs that
+    // already created the legacy channel (Android ignores importance on re-create).
+    const val CHANNEL_AGENT = "omni_agent_messages_v2"
 
     fun notificationsEnabled(ctx: Context): Boolean =
         NotificationManagerCompat.from(ctx).areNotificationsEnabled()
@@ -57,11 +59,11 @@ object NotifySender {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setVibrate(if (vibrate) longArrayOf(0, 120, 70, 160) else null)
+            .setShowWhen(true)
         if (vibrate) builder = builder.setDefaults(NotificationCompat.DEFAULT_SOUND)
         if (color != null) builder = builder.setColor(color).setLights(color, 300, 1000)
         if (timeoutMs > 0) {
-            builder = builder.setShowWhen(true).setUsesChronometer(true)
-            builder = builder.setTimeoutAfter(timeoutMs)
+            builder = builder.setUsesChronometer(true).setTimeoutAfter(timeoutMs)
         }
         builder = builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
         return try {

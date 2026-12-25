@@ -375,7 +375,31 @@ object McpToolRegistry {
             tool(
                 "root_status", "Root status",
                 "Detect su/Magisk and probe grant.",
-                EMPTY_SCHEMA
+                "{\"type\":\"object\",\"properties\":{}}"
+            ),
+            tool(
+                "root_appops_get", "Root appops get",
+                "Get an appops value via root.",
+                "{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\"},\"package\":{\"type\":\"string\"}},\"required\":[\"op\"],\"additionalProperties\":false}",
+                readOnly = true
+            ),
+            tool(
+                "root_pm_install", "Root pm install",
+                "Install an APK via pm install under root.",
+                "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"flags\":{\"type\":\"string\"}},\"required\":[\"path\"],\"additionalProperties\":false}",
+                destructive = true
+            ),
+            tool(
+                "root_reboot", "Root reboot",
+                "Reboot via root into system/recovery/bootloader.",
+                "{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\",\"enum\":[\"system\",\"recovery\",\"bootloader\"]}},\"required\":[\"mode\"],\"additionalProperties\":false}",
+                destructive = true
+            ),
+            tool(
+                "root_selinux", "Root selinux",
+                "Get or set SELinux mode via root.",
+                "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"enforce\",\"permissive\"]}},\"required\":[\"action\"],\"additionalProperties\":false}",
+                destructive = true
             ),
             tool(
                 "root_exec", "Root exec",
@@ -604,7 +628,7 @@ object McpToolRegistry {
             tool(
                 "notify_custom", "Notify custom",
                 "Raise a big priority heads-up banner with color, timeout, importance and vibration.",
-                """{"type":"object","properties":{"title":{"type":"string"},"text":{"type":"string"},"style":{"type":"string","enum":["text","big_text"],"default":"big_text"},"color":{"type":"integer"},"timeout_ms":{"type":"integer"},"id":{"type":"integer"},"importance":{"type":"string","enum":["high","max"],"default":"high"},"vibrate":{"type":"boolean","default":true}},"required":["title","text"],"additionalProperties":false}"""
+                """{"type":"object","properties":{"title":{"type":"string"},"text":{"type":"string"},"style":{"type":"string","enum":["text","big_text"],"default":"big_text"},"color":{"type":["integer","string"],"description":"Color int or #RRGGBB"},"timeout_ms":{"type":"integer"},"id":{"type":"integer"},"importance":{"type":"string","enum":["high","max"],"default":"high"},"vibrate":{"type":"boolean","default":true}},"required":["title","text"],"additionalProperties":false}"""
             ),
             tool(
                 "fake_call_start", "Fake call start",
@@ -778,6 +802,10 @@ object McpToolRegistry {
         "root_status" -> implRootStatus(context)
         "root_exec" -> implRootExec(context, args)
         "root_appops_set" -> implRootAppopsSet(context, args)
+        "root_appops_get" -> implRootAppopsGet(context, args)
+        "root_pm_install" -> implRootPmInstall(context, args)
+        "root_reboot" -> implRootReboot(context, args)
+        "root_selinux" -> implRootSelinux(context, args)
         "shell_exec" -> implShellExec(context, args)
         "termux_run" -> implTermuxRun(context, args)
         "settings_get" -> implSettingsGet(context, args)
@@ -2083,6 +2111,50 @@ object McpToolRegistry {
         val r = RootBridge.exec("appops set $pkg $op $value")
         return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
     }
+    private fun implRootAppopsGet(context: Context, args: JSONObject): McpToolResult {
+        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
+        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        val op = requiredString(args, "op")
+        val pkg = args.optString("package", context.packageName).ifBlank { context.packageName }
+        val r = RootBridge.exec("appops get $pkg $op")
+        return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
+    }
+    private fun implRootPmInstall(context: Context, args: JSONObject): McpToolResult {
+        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
+        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        val path = requiredString(args, "path")
+        val flags = args.optString("flags", "").trim()
+        val cmd = if (flags.isBlank()) "test -f $path && pm install $path"
+            else "test -f $path && pm install $flags $path"
+        val r = RootBridge.exec(cmd)
+        return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
+    }
+    private fun implRootReboot(context: Context, args: JSONObject): McpToolResult {
+        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
+        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        val mode = requiredString(args, "mode").lowercase(Locale.US)
+        val cmd = when (mode) {
+            "system" -> "reboot"
+            "recovery" -> "reboot recovery"
+            "bootloader" -> "reboot bootloader"
+            else -> return errorResult("invalid mode '$mode' — expected system|recovery|bootloader")
+        }
+        val r = RootBridge.exec(cmd)
+        return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
+    }
+    private fun implRootSelinux(context: Context, args: JSONObject): McpToolResult {
+        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
+        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        val action = requiredString(args, "action").lowercase(Locale.US)
+        val cmd = when (action) {
+            "get" -> "getenforce"
+            "enforce" -> "setenforce 1"
+            "permissive" -> "setenforce 0"
+            else -> return errorResult("invalid action '$action' — expected get|enforce|permissive")
+        }
+        val r = RootBridge.exec(cmd)
+        return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
+    }
     private fun implShellExec(context: Context, args: JSONObject): McpToolResult {
         val command = requiredString(args, "command")
         val timeoutMs = args.optInt("timeout_ms", 10_000).coerceIn(1_000, 60_000)
@@ -2916,8 +2988,15 @@ object McpToolRegistry {
             title = requiredString(args, "title"),
             text = requiredString(args, "text"),
             id = args.optInt("id", 0),
-            style = args.optString("style", "text"),
-            color = if (args.has("color")) args.getInt("color") else null,
+            style = args.optString("style", "big_text"),
+            color = if (!args.has("color") || args.isNull("color")) null else {
+                val raw = args.opt("color")
+                when (raw) {
+                    is Number -> raw.toInt()
+                    is String -> try { android.graphics.Color.parseColor(raw) } catch (_: Throwable) { null }
+                    else -> null
+                }
+            },
             timeoutMs = args.optLong("timeout_ms", 0),
             importance = when (args.optString("importance", "high")) {
                 "max" -> NotificationManager.IMPORTANCE_MAX
