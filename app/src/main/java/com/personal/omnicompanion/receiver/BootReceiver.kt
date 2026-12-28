@@ -43,7 +43,7 @@ class BootReceiver : BroadcastReceiver() {
         // Opt-in root: re-assert accessibility after reboot (su prompts possible).
         val bootOnly = action == Intent.ACTION_BOOT_COMPLETED ||
                 action == "android.intent.action.QUICKBOOT_POWERON"
-        if (bootOnly && try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }) {
+        if (bootOnly) {
             Thread {
                 try {
                     if (RootBridge.granted()) RootBridge.ensureAccessibility()

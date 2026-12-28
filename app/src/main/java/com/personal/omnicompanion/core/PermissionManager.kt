@@ -207,7 +207,7 @@ object PermissionManager {
         }
 
         val rootReady = try {
-            Prefs.rootAutoEnable(ctx) && RootBridge.granted()
+            RootBridge.granted()
         } catch (_: Throwable) {
             false
         }
@@ -263,7 +263,7 @@ object PermissionManager {
      */
     fun setCompanionIme(ctx: Context): String {
         val command = "ime set com.personal.omnicompanion/.service.CompanionInputMethodService"
-        val rootReady = try { Prefs.rootAutoEnable(ctx) && RootBridge.granted() } catch (_: Throwable) { false }
+        val rootReady = try { RootBridge.granted() } catch (_: Throwable) { false }
         return try {
             val result = if (rootReady) RootBridge.exec(command) else ShizukuBridge.exec(command)
             "ime set exit ${result.exitCode}"

@@ -5,17 +5,15 @@ import java.io.File
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
-/**
- * Stdlib-only `su` bridge (no libsu): detect Magisk/root, probe grant via
- * `id -u`, run commands via `ProcessBuilder(su, -c, cmd)` with timeouts.
- */
 object RootBridge {
 
     data class Status(
         val suPath: String?,
         val magiskApp: Boolean,
         val magiskBinary: Boolean,
-        val granted: Boolean
+        val granted: Boolean,
+        val manager: String? = null,
+        val suVersion: String? = null
     )
 
     @Volatile
@@ -27,35 +25,103 @@ object RootBridge {
     @Volatile
     private var suPathProbed = false
 
+    private val managers = mapOf(
+        "com.topjohnwu.magisk" to "Magisk",
+        "io.github.vvb2060.magisk" to "Magisk Alpha",
+        "io.github.huskydg.magisk" to "Kitsune Mask",
+        "me.weishu.kernelsu" to "KernelSU",
+        "com.rifsxd.ksunext" to "KernelSU Next",
+        "com.sukisu.ultra" to "SukiSU",
+        "com.sukisu.ultra.pr" to "SukiSU",
+        "com.sukisu.nova" to "SukiSU Nova",
+        "com.sukisu.nova.pr" to "SukiSU Nova",
+        "me.bmax.apatch" to "APatch",
+        "me.yuki.fina" to "FinaSU"
+    )
+
     private fun findSuPath(): String? {
         try {
             val p = ProcessBuilder("which", "su").start()
             if (p.waitFor(2, TimeUnit.SECONDS)) {
                 val out = p.inputStream.bufferedReader().readText().trim()
                     .lineSequence().firstOrNull { it.isNotBlank() }
-                if (!out.isNullOrBlank()) return out
+                if (!out.isNullOrBlank() && File(out).canExecute()) return out
             } else p.destroy()
         } catch (_: Throwable) {
         }
-        return listOf("/data/adb/magisk", "/system/bin/su", "/system/xbin/su", "/sbin/su")
-            .firstOrNull { File(it).exists() }
+        val candidates = listOf(
+            "/product/bin/su", "/system/bin/su", "/system/xbin/su", "/sbin/su",
+            "/su/bin/su", "/debug_ramdisk/su", "/system/bin/kp", "/data/adb/ksu/bin/su",
+            "/data/adb/ap/bin/su", "/data/adb/apd/bin/su", "/data/adb/magisk/su"
+        )
+        for (c in candidates) {
+            val f = File(c)
+            if (f.exists() && f.isFile && f.canExecute()) {
+                try {
+                    val p = ProcessBuilder(c, "-c", "id -u").start()
+                    if (p.waitFor(2, TimeUnit.SECONDS)) {
+                        val out = p.inputStream.bufferedReader().readText().trim()
+                        if (out == "0") return c
+                    } else p.destroy()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return null
+    }
+
+    fun invalidate() {
+        cached = null
+        cachedSuPath = null
+        suPathProbed = false
+    }
+
+    private fun suVersion(suPath: String?): String? {
+        if (suPath == null) return null
+        for (arg in listOf("-v", "--version")) {
+            try {
+                val p = ProcessBuilder(suPath, arg).start()
+                if (p.waitFor(2, TimeUnit.SECONDS)) {
+                    val line = p.inputStream.bufferedReader().readText().lineSequence().firstOrNull { it.isNotBlank() }
+                    if (!line.isNullOrBlank()) return line.trim()
+                } else p.destroy()
+            } catch (_: Throwable) {
+            }
+        }
+        for (prop in listOf("ro.kernelsu.version", "ro.magisk.version")) {
+            try {
+                val p = ProcessBuilder("getprop", prop).start()
+                if (p.waitFor(2, TimeUnit.SECONDS)) {
+                    val out = p.inputStream.bufferedReader().readText().trim()
+                    if (out.isNotBlank()) return out
+                } else p.destroy()
+            } catch (_: Throwable) {
+            }
+        }
+        return null
     }
 
     fun detect(ctx: Context, probeGranted: Boolean = true): Status {
         cached?.let { return it }
         val suPath = if (suPathProbed) cachedSuPath
-            else findSuPath().also { cachedSuPath = it; suPathProbed = true }
-        val magiskApp = try {
-            ctx.packageManager.getPackageInfo("com.topjohnwu.magisk", 0)
-            true
-        } catch (_: Throwable) {
-            false
-        }
+        else findSuPath().also { cachedSuPath = it; suPathProbed = true }
+        val installed = try {
+            managers.keys.filter { pkg ->
+                try { ctx.packageManager.getPackageInfo(pkg, 0); true } catch (_: Throwable) { false }
+            }
+        } catch (_: Throwable) { emptyList() }
+        val manager = installed.mapNotNull { managers[it] }.firstOrNull()
+        val magiskApp = installed.isNotEmpty()
+        val magiskBinary = listOf("/data/adb/magisk", "/data/adb/ksu", "/data/adb/ap")
+            .any { File(it).exists() }
+        val grantedVal = probeGranted && suPath != null && granted()
         val status = Status(
             suPath,
             magiskApp,
-            File("/data/adb/magisk").exists(),
-            probeGranted && suPath != null && granted()
+            magiskBinary,
+            grantedVal,
+            manager,
+            suVersion(suPath)
         )
         if (!probeGranted) return status
         synchronized(this) {
@@ -106,8 +172,6 @@ object RootBridge {
     }
 
     fun ensureAccessibility(): Boolean = try {
-        // Guard: skip the append when our service is already listed (BootReceiver
-        // rearm would otherwise duplicate the entry on every boot).
         val comp = "com.personal.omnicompanion/.service.AutomationAccessibilityService"
         val cur = exec("settings get secure enabled_accessibility_services").stdout.trim()
         val base = cur.takeIf { it.isNotBlank() && it != "null" } ?: ""

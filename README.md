@@ -31,7 +31,14 @@ Only install builds from this repository's [Releases](https://github.com/sarvesh
 
 OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root when the user enables it in the app and Magisk has granted access.
 
-Current version: **6.5.14** (versionCode 34). The phone reports 107 live MCP tools.
+Current version: **6.5.15** (versionCode 35). The phone reports 107 live MCP tools.
+
+## What changed in 6.5.15
+
+- Root tools now work with any root manager (Magisk, Magisk Alpha, Kitsune Mask, KernelSU, KernelSU Next, SukiSU/SukiSU Nova, APatch, FinaSU) as soon as the manager grants su. The old hidden `rootAutoEnable` in-app gate that blocked `root_exec`/`superGrant` is removed.
+- `root_status` reports manager + su_version.
+- Status JSON exposes `network.tailscale_ip`, `tailscale_port`, `tailscale_endpoint`, and `/api/mcp-info` exposes `tailscaleEndpoint`.
+- docs/ROOT_MANAGERS.md added.
 
 ## What changed in 6.5.14
 
@@ -166,10 +173,14 @@ Gradle produces `app/build/outputs/apk/release/app-release-unsigned.apk`. Local 
 
 Needle3 weights (`needle3.cact`, tokenizer) and `libcactus.a` are not in this repository. The release APK includes them; upstream weights are at `Cactus-Compute/needle3` on Hugging Face. Without them the app still builds and runs, and `needle_info` reports `present: false`.
 
+## Root managers
+
+See [docs/ROOT_MANAGERS.md](docs/ROOT_MANAGERS.md). Root tools work once your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU) grants su to OmniCompanion. Status JSON exposes `network.tailscale_ip` and `tailscale_endpoint`.
+
 ## Limitations
 
 - `local_llm_prompt` still needs a live HTTP endpoint. The JNI path (`needle_complete_jni`) runs in-process but Needle3 is a tool-calling model, so plain chat prompts return an empty call envelope.
-- Shizuku and Termux tools only work after their separate grants. Root tools only work after the user enables root in the app and Magisk grants access.
+- Shizuku and Termux tools only work after their separate grants. Root tools work once your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU) grants su to OmniCompanion.
 - The HTTP API has no authentication. Do not expose the server port beyond your own LAN, USB forward, or Tailscale.
 
 ## License

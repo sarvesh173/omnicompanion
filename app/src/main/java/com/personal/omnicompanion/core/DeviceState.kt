@@ -89,6 +89,23 @@ object DeviceState {
         }
     }
 
+    fun tailscaleIp(): String? = try {
+        NetworkInterface.getNetworkInterfaces().asSequence()
+            .flatMap { it.inetAddresses.asSequence() }
+            .filterIsInstance<java.net.Inet4Address>()
+            .mapNotNull { it.hostAddress }
+            .firstOrNull { addr ->
+                val parts = addr.split(".")
+                parts.size == 4 && parts[0].toInt() == 100 && parts[1].toInt() in 64..127
+            }
+    } catch (_: Throwable) { null }
+
+    fun tailscaleInterfaceName(): String? = try {
+        NetworkInterface.getNetworkInterfaces().asSequence()
+            .mapNotNull { it.name }
+            .firstOrNull { it.startsWith("tailscale") }
+    } catch (_: Throwable) { null }
+
     fun lanIp(): String = try {
         NetworkInterface.getNetworkInterfaces().asSequence()
             .filter { it.isUp && !it.isLoopback }

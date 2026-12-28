@@ -295,6 +295,7 @@ object HttpServerEngine {
                                 .put("protocolVersion", Constants.PROTOCOL_VERSION)
                                 .put("toolCount", McpToolRegistry.listTools().length())
                                 .put("adbForward", "adb forward tcp:${port(appCtx)} tcp:${port(appCtx)}")
+                                .put("tailscaleEndpoint", DeviceState.tailscaleIp()?.let { "http://$it:${port(appCtx)}" })
                                 .toString(),
                             ContentType.Application.Json
                         )
@@ -535,6 +536,7 @@ object HttpServerEngine {
         val (intTotal, intAvail, intOk) = DeviceState.internalStorage()
         val (extTotal, extAvail, extOk) = DeviceState.externalStorage()
         val lanIp = DeviceState.lanIp()
+        val tsIp = DeviceState.tailscaleIp()
         val perms = RuntimePermissions.snapshot(ctx)
         val (permGranted, permTotal) = PermissionRegistry.grantedCount(ctx)
         return buildJsonObject {
@@ -544,6 +546,7 @@ object HttpServerEngine {
             put("server_uptime_ms", if (running) System.currentTimeMillis() - startedAtWallMs else 0)
             put("device_uptime_ms", SystemClock.elapsedRealtime())
             put("endpoint", "http://$lanIp:${port(ctx)}")
+            put("tailscale_endpoint", if (tsIp != null) "http://$tsIp:${port(ctx)}" else null)
             put("device", buildJsonObject {
                 put("manufacturer", Build.MANUFACTURER)
                 put("model", Build.MODEL)
@@ -560,6 +563,8 @@ object HttpServerEngine {
                 put("wifi_ssid", DeviceState.wifiSsid(ctx))
                 put("lan_ip", lanIp)
                 put("port", port(ctx))
+                put("tailscale_ip", tsIp)
+                put("tailscale_port", if (tsIp != null) port(ctx) else null)
             })
             put("memory", buildJsonObject {
                 put("total_mb", ramTotal / 1048576)

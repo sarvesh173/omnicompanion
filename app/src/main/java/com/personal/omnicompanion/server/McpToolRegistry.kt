@@ -374,7 +374,7 @@ object McpToolRegistry {
             // ---- §12 shell (5) ----
             tool(
                 "root_status", "Root status",
-                "Detect su/Magisk and probe grant.",
+                "Detect su across Magisk, KernelSU, KernelSU Next, APatch and SukiSU, and probe grant.",
                 "{\"type\":\"object\",\"properties\":{}}"
             ),
             tool(
@@ -403,7 +403,7 @@ object McpToolRegistry {
             ),
             tool(
                 "root_exec", "Root exec",
-                "Run a command via su (root-gated).",
+                "Run a command via su (needs root granted in your root manager).",
                 """{"type":"object","properties":{"command":{"type":"string"},"timeout_ms":{"type":"integer"}},"required":["command"],"additionalProperties":false}""",
                 destructive = true
             ),
@@ -904,13 +904,15 @@ object McpToolRegistry {
         return ShizukuBridge.exec(command)
     }
 
+    private fun rootGranted(): Boolean = try { RootBridge.granted() } catch (_: Throwable) { false }
+
     /**
      * Root-preferring privileged exec (settings/accessibility only — NEVER
      * implShellExec): root when opted-in + granted, else Shizuku.
      */
     private fun privilegedExec(context: Context, command: String): ShizukuBridge.ExecResult {
         val useRoot = try {
-            Prefs.rootAutoEnable(context) && RootBridge.granted()
+            rootGranted()
         } catch (_: Throwable) {
             false
         }
@@ -919,7 +921,7 @@ object McpToolRegistry {
 
     private fun implAccessibilityEnable(context: Context): McpToolResult {
         val useRoot = try {
-            Prefs.rootAutoEnable(context) && RootBridge.granted()
+            rootGranted()
         } catch (_: Throwable) {
             false
         }
@@ -2083,6 +2085,7 @@ object McpToolRegistry {
     // ------------------------------------------------------------------ //
 
     private fun implRootStatus(context: Context): McpToolResult {
+        RootBridge.invalidate()
         val st = RootBridge.detect(context, probeGranted = true)
         val idu = try { RootBridge.exec("id -u").stdout.trim() } catch (_: Throwable) { "" }
         return textResult(JSONObject()
@@ -2090,21 +2093,21 @@ object McpToolRegistry {
             .put("magisk_app", st.magiskApp)
             .put("magisk_binary", java.io.File("/data/adb/magisk").exists())
             .put("granted", st.granted)
+            .put("manager", st.manager)
+            .put("su_version", st.suVersion)
             .put("id_u", idu)
             .put("auto_enable", try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false })
             .toString())
     }
     private fun implRootExec(context: Context, args: JSONObject): McpToolResult {
-        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
-        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        if (!rootGranted()) return errorResult("Root not granted — grant su to OmniCompanion in your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU), then retry.")
         val command = requiredString(args, "command")
         val timeoutMs = args.optInt("timeout_ms", 10_000).coerceIn(1_000, 60_000)
         val r = RootBridge.exec(command, timeoutMs)
         return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
     }
     private fun implRootAppopsSet(context: Context, args: JSONObject): McpToolResult {
-        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
-        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        if (!rootGranted()) return errorResult("Root not granted — grant su to OmniCompanion in your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU), then retry.")
         val op = requiredString(args, "op")
         val value = requiredString(args, "value")
         val pkg = context.packageName
@@ -2112,16 +2115,14 @@ object McpToolRegistry {
         return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
     }
     private fun implRootAppopsGet(context: Context, args: JSONObject): McpToolResult {
-        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
-        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        if (!rootGranted()) return errorResult("Root not granted — grant su to OmniCompanion in your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU), then retry.")
         val op = requiredString(args, "op")
         val pkg = args.optString("package", context.packageName).ifBlank { context.packageName }
         val r = RootBridge.exec("appops get $pkg $op")
         return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
     }
     private fun implRootPmInstall(context: Context, args: JSONObject): McpToolResult {
-        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
-        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        if (!rootGranted()) return errorResult("Root not granted — grant su to OmniCompanion in your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU), then retry.")
         val path = requiredString(args, "path")
         val flags = args.optString("flags", "").trim()
         val cmd = if (flags.isBlank()) "test -f $path && pm install $path"
@@ -2130,8 +2131,7 @@ object McpToolRegistry {
         return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
     }
     private fun implRootReboot(context: Context, args: JSONObject): McpToolResult {
-        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
-        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        if (!rootGranted()) return errorResult("Root not granted — grant su to OmniCompanion in your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU), then retry.")
         val mode = requiredString(args, "mode").lowercase(Locale.US)
         val cmd = when (mode) {
             "system" -> "reboot"
@@ -2143,8 +2143,7 @@ object McpToolRegistry {
         return textResult("stdout:\n${r.stdout}\nstderr:\n${if (r.stderr.isBlank()) "(empty)" else r.stderr}\nexit: ${r.exitCode}")
     }
     private fun implRootSelinux(context: Context, args: JSONObject): McpToolResult {
-        val auto = try { Prefs.rootAutoEnable(context) } catch (_: Throwable) { false }
-        if (!auto || !RootBridge.granted()) return errorResult("Root not enabled/granted. Enable Root in app and grant su in Magisk.")
+        if (!rootGranted()) return errorResult("Root not granted — grant su to OmniCompanion in your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU), then retry.")
         val action = requiredString(args, "action").lowercase(Locale.US)
         val cmd = when (action) {
             "get" -> "getenforce"
@@ -2164,7 +2163,7 @@ object McpToolRegistry {
         Thread(
             {
                 try {
-                    val useRoot = try { Prefs.rootAutoEnable(context) && RootBridge.granted() } catch (_: Throwable) { false }
+                    val useRoot = try { rootGranted() } catch (_: Throwable) { false }
                     holder[0] = if (useRoot) RootBridge.exec(command) else shizukuExec(command)
                 } catch (t: Throwable) {
                     holder[0] = t
@@ -2263,7 +2262,7 @@ object McpToolRegistry {
         val domain = settingsDomain(args)
             ?: return errorResult("invalid domain — expected secure|global|system")
         val rootPath = try {
-            Prefs.rootAutoEnable(context) && RootBridge.granted()
+            rootGranted()
         } catch (_: Throwable) {
             false
         }
@@ -2373,8 +2372,7 @@ object McpToolRegistry {
             )
         }
         val rootReady = try {
-            com.personal.omnicompanion.core.Prefs.rootAutoEnable(context) &&
-                com.personal.omnicompanion.core.RootBridge.granted()
+            rootGranted()
         } catch (_: Throwable) { false }
         if (!rootReady && !ShizukuBridge.permissionGranted()) {
             return errorResult("Neither root (su) nor Shizuku is available — enable root in the app or grant Shizuku, then retry")
