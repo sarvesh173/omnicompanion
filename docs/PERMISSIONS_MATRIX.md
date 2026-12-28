@@ -14,7 +14,7 @@ The armory layers, from user-facing to kernel:
 | §C | Special app access | per-toggle Settings screens — the exact rows in the user's Vivo "Special app access" screenshots |
 | §D | Foreground-service types | all 13 declared; granted at install, enforced per-use |
 | §E | Privileged shell tier | `pm grant` / `appops set` via Shizuku (ADB uid) — one-tap SuperGrant |
-| §F | Signature tier (system-only) | declared; effective only when the device is rooted (Magisk `pm grant`, or platform signature) |
+| §F | Signature tier (system-only) | declared; effective only when the device is rooted (root manager `pm grant`, or platform signature) |
 | §G | Query visibility + Vivo bridges | package visibility, Shizuku, Termux, Vivo iManager deep-links |
 | — | Kernel / capability tier | NOT a manifest surface — reached at runtime via the Shizuku privileged shell and Termux `su` (`CAP_*`, `setprop`, `sysctl`, direct device nodes) |
 

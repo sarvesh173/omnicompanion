@@ -29,7 +29,7 @@ Only install builds from this repository's [Releases](https://github.com/sarvesh
   <img src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=flat-square&logo=kotlin" alt="Kotlin">
 </p>
 
-OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root when the user enables it in the app and Magisk has granted access.
+OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root as soon as your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU and their variants) grants su to OmniCompanion.
 
 Current version: **6.5.15** (versionCode 35). The phone reports 107 live MCP tools.
 
