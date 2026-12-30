@@ -14,3 +14,7 @@ OmniCompanion works with any root manager that grants `su` to the app. Root tool
 | FinaSU | me.yuki.fina | which su |
 
 Detection: try `su -c id -u` == 0 across candidate paths, and identify the manager by its package name. Root tools work when the manager grants su.
+
+## LSPosed
+
+LSPosed (zygisk_lsposed) is detected via root and reported by the read-only MCP tool `lsposed_status`. `lsposed_status` returns the LSPosed version, daemon dir, and module list. Detection reads /data/adb/modules/zygisk_lsposed/module.prop through su. The app itself has no Xposed hooks or signature checks, so it runs alongside LSPosed 2.x and LSPatch-patched builds.

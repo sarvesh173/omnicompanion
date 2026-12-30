@@ -53,22 +53,8 @@ class FakeCallService : ConnectionService() {
             if (callerNumber.isNotBlank()) {
                 setAddress(Uri.parse("tel:$callerNumber"), TelecomManager.PRESENTATION_ALLOWED)
             }
-            setActive()
-            val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            am?.mode = AudioManager.MODE_IN_CALL
-            try { am?.isSpeakerphoneOn = true } catch (_: Throwable) { }
-            try {
-                val f = File(appCtx.filesDir, audioRel)
-                player = MediaPlayer().apply {
-                    setAudioAttributes(AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build())
-                    setDataSource(f.absolutePath)
-                    prepare()
-                    start()
-                }
-            } catch (_: Throwable) { }
+            setRinging()
+            // Audio is owned by SimCallActivity (ringtone while ringing, call audio after pickup).
             handler.postDelayed({
                 try {
                     setDisconnected(DisconnectCause(DisconnectCause.LOCAL))

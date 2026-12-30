@@ -31,10 +31,19 @@ Only install builds from this repository's [Releases](https://github.com/sarvesh
 
 OmniCompanion runs on the phone as a foreground service. It exposes device control as MCP tools (JSON-RPC 2.0) and plain REST endpoints, so an agent or a script can work without a workstation tethered by USB. The same install covers three privilege levels: standard app APIs, Shizuku (shell uid 2000) when it is granted, and root as soon as your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU and their variants) grants su to OmniCompanion.
 
-Current version: **6.5.15** (versionCode 35). The phone reports 107 live MCP tools.
+Current version: **6.5.17** (versionCode 37). The phone reports 108 live MCP tools.
+
+## What changed in 6.5.17
+
+- `fake_call_start` now opens a full-screen HTML-animated incoming call screen (pulsing rings, animated gradient, equalizer) with working Answer, Decline, Mute and Speaker controls. Ringtone plays while ringing; the supplied audio file plays after pickup, with a live call timer.
+- ConnectionService uses `setRinging()` for incoming calls; call audio is owned by the call screen.
+
+## What changed in 6.5.16
+
+- LSPosed detection: root_status now includes lsposed ('LSPosed v2.2.3 (7982)') and new read-only MCP tool lsposed_status reports LSPosed (zygisk_lsposed) version, daemon dir, and module list.
+- Runs alongside LSPosed 2.x and LSPatch-patched builds.
 
 ## What changed in 6.5.15
-
 - Root tools now work with any root manager (Magisk, Magisk Alpha, Kitsune Mask, KernelSU, KernelSU Next, SukiSU/SukiSU Nova, APatch, FinaSU) as soon as the manager grants su. The old hidden `rootAutoEnable` in-app gate that blocked `root_exec`/`superGrant` is removed.
 - `root_status` reports manager + su_version.
 - Status JSON exposes `network.tailscale_ip`, `tailscale_port`, `tailscale_endpoint`, and `/api/mcp-info` exposes `tailscaleEndpoint`.
@@ -169,14 +178,13 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew :app:assembleRelease
 ```
 
-Gradle produces `app/build/outputs/apk/release/app-release-unsigned.apk`. Local builds need your own release credentials before they can replace an existing install.
+Gradle produces the release APK under `app/build/outputs/apk/release/`.
 
 Needle3 weights (`needle3.cact`, tokenizer) and `libcactus.a` are not in this repository. The release APK includes them; upstream weights are at `Cactus-Compute/needle3` on Hugging Face. Without them the app still builds and runs, and `needle_info` reports `present: false`.
 
 ## Root managers
 
-See [docs/ROOT_MANAGERS.md](docs/ROOT_MANAGERS.md). Root tools work once your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU) grants su to OmniCompanion. Status JSON exposes `network.tailscale_ip` and `tailscale_endpoint`.
-
+See [docs/ROOT_MANAGERS.md](docs/ROOT_MANAGERS.md). Root tools work once your root manager (Magisk, KernelSU, KernelSU Next, APatch, SukiSU) grants su to OmniCompanion. LSPosed (zygisk_lsposed) is detected via root and reported by lsposed_status. Status JSON exposes `network.tailscale_ip` and `tailscale_endpoint`.
 ## Limitations
 
 - `local_llm_prompt` still needs a live HTTP endpoint. The JNI path (`needle_complete_jni`) runs in-process but Needle3 is a tool-calling model, so plain chat prompts return an empty call envelope.
